@@ -28,7 +28,7 @@ export default async function NuevoEventoPage() {
   // Load tipos de eventos activos solamente
   const { data: tiposEventosData } = await supabase
     .from('tipos_eventos')
-    .select('id, nombre, categoria, requiere_discernimiento_confra, requiere_discernimiento_eqt, requisitos, activo')
+    .select('id, nombre, categoria, alcance, requiere_discernimiento_confra, requiere_discernimiento_eqt, requisitos, activo')
     .eq('activo', true)
     .order('nombre')
 

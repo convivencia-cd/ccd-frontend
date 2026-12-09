@@ -15,12 +15,21 @@ import {
   camposFaltantesSolicitud,
   mensajeFaltantesSolicitud,
 } from "@/lib/eventos/solicitud-requeridos"
+import {
+  AUDIENCIA_RETIRO_LABEL,
+  MAX_NOMBRE_RETIRO,
+  audienciaSugerida,
+  esRetiroCorto,
+  normalizarSolicitudRetiro,
+  permiteNombrePropio,
+} from "@/lib/eventos/retiro-corto"
 
 type OrgOption = { id: string; nombre: string; parent_id?: string | null }
 type TipoEvento = {
   id: string
   nombre: string
   categoria: string
+  alcance?: string | null
   requiere_discernimiento_confra: boolean
   requiere_discernimiento_eqt: boolean
   requisitos?: string | null
@@ -85,7 +94,23 @@ export default function NuevoEventoForm({
   const handleCategoriaChange = (val: string) => {
     setCategoria(val)
     setTipoEventoId("")
+    setNombrePropio(null)
   }
+
+  // Al elegir el tipo se sugieren su nombre y su alcance (retiros cortos).
+  const handleTipoEventoChange = (val: string) => {
+    setTipoEventoId(val)
+    setNombrePropio(null)
+    const tipo = tiposEventos.find((t) => t.id === val)
+    setFormData((prev) => ({
+      ...prev,
+      audiencia: audienciaSugerida(tipo?.alcance),
+      requiere_inscripcion: true,
+    }))
+  }
+
+  // null = se usa el nombre sugerido.
+  const [nombrePropio, setNombrePropio] = useState<string | null>(null)
 
   const [formData, setFormData] = useState({
     es_apv: false,
@@ -95,6 +120,7 @@ export default function NuevoEventoForm({
     casa_retiro_id: "",
     cupo_maximo: "30",
     audiencia: "cerrado",
+    requiere_inscripcion: true,
     modalidad: "presencial",
     asesor_voluntario: false,
     ciudad: "",
@@ -105,10 +131,14 @@ export default function NuevoEventoForm({
     notas: "",
   })
 
-  const nombreEvento =
+  const nombreSugerido =
     tipoSeleccionado && confraternidadSeleccionada && formData.fecha_inicio
       ? `${tipoSeleccionado.nombre} - ${confraternidadSeleccionada.nombre} - ${formatDateAR(formData.fecha_inicio)}`
       : ""
+
+  const nombreEditable = permiteNombrePropio(categoria)
+  const esRetiro = esRetiroCorto(categoria)
+  const nombreEvento = nombreEditable ? (nombrePropio ?? nombreSugerido) : nombreSugerido
 
   const fraternidadesFiltradas = confraternidadId
     ? fraternidades.filter((f) => f.parent_id === confraternidadId)
@@ -154,6 +184,16 @@ export default function NuevoEventoForm({
       })
       if (faltantes.length > 0) {
         setError(mensajeFaltantesSolicitud(faltantes))
+        setLoading(false)
+        return
+      }
+
+      const validacion = normalizarSolicitudRetiro(categoria, {
+        ...formData,
+        nombre: nombreEvento,
+      })
+      if (validacion.error !== null) {
+        setError(validacion.error)
         setLoading(false)
         return
       }
@@ -233,7 +273,7 @@ export default function NuevoEventoForm({
       <Card className="border-border bg-card">
         <CardHeader>
           <CardTitle className="text-foreground uppercase tracking-wide text-sm">
-            Solicitud de Convivencia
+            Solicitud de Retiro
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -326,7 +366,7 @@ export default function NuevoEventoForm({
                   ) : (
                     <Combobox
                       value={tipoEventoId}
-                      onSelect={setTipoEventoId}
+                      onSelect={handleTipoEventoChange}
                       options={tiposFiltrados.map((t) => ({
                         label: t.nombre,
                         value: t.id,
@@ -352,16 +392,93 @@ export default function NuevoEventoForm({
 
             {/* Nombre del evento (calculado automáticamente) */}
             <div className="space-y-1">
-              <Label>Nombre del retiro</Label>
-              <div className={readonlyClass}>
-                {nombreEvento || "—"}
-              </div>
-              {!nombreEvento && (
+              <Label htmlFor={nombreEditable ? "nombre_evento" : undefined}>
+                Nombre del retiro{nombreEditable ? " *" : ""}
+              </Label>
+              {nombreEditable ? (
+                <>
+                  <Input
+                    id="nombre_evento"
+                    value={nombreEvento}
+                    maxLength={MAX_NOMBRE_RETIRO}
+                    onChange={(e) => setNombrePropio(e.target.value)}
+                    required
+                  />
+                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span>Te sugerimos un nombre, pero podés cambiarlo.</span>
+                    {nombrePropio !== null && nombreSugerido && nombrePropio !== nombreSugerido && (
+                      <button
+                        type="button"
+                        className="text-primary hover:underline"
+                        onClick={() => setNombrePropio(null)}
+                      >
+                        Usar el sugerido
+                      </button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className={readonlyClass}>{nombreEvento || "—"}</div>
+              )}
+              {!nombreEvento && nombrePropio === null && (
                 <p className="text-xs text-muted-foreground">
                   Se genera al seleccionar la confraternidad, el tipo de retiro y la fecha de inicio.
                 </p>
               )}
             </div>
+
+            {/* Retiro corto: destinatarios, inscripción y cupo */}
+            {esRetiro && (
+              <div className="space-y-4 rounded-md border border-border p-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="audiencia">Destinatarios *</Label>
+                    <select
+                      id="audiencia"
+                      name="audiencia"
+                      value={formData.audiencia}
+                      onChange={handleChange}
+                      className={fieldClass}
+                    >
+                      <option value="cerrado">{AUDIENCIA_RETIRO_LABEL.cerrado}</option>
+                      <option value="abierto">{AUDIENCIA_RETIRO_LABEL.abierto}</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cupo_maximo">Cupo máximo *</Label>
+                    <Input
+                      id="cupo_maximo"
+                      name="cupo_maximo"
+                      type="number"
+                      min="1"
+                      max="10000"
+                      step="1"
+                      value={formData.cupo_maximo}
+                      onChange={handleChange}
+                      required
+                    />
+                  </div>
+                </div>
+                {formData.audiencia === "cerrado" && (
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      id="requiere_inscripcion"
+                      name="requiere_inscripcion"
+                      checked={formData.requiere_inscripcion}
+                      onChange={handleChange}
+                      className="h-4 w-4 rounded border-border"
+                    />
+                    <label
+                      htmlFor="requiere_inscripcion"
+                      className="text-sm text-foreground cursor-pointer"
+                    >
+                      Requiere inscripción previa
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Niveles de discernimiento (derivados del tipo) */}
             {tipoSeleccionado && (

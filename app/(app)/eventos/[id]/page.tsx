@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { AUDIENCIA_RETIRO_LABEL, esRetiroCorto } from '@/lib/eventos/retiro-corto'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
@@ -105,7 +106,7 @@ export default async function EventoDetailPage({
     .from('eventos')
     .select(`
       id, nombre, tipo, estado, fecha_inicio, fecha_fin,
-      modalidad, descripcion, notas, cupo_maximo, audiencia,
+      modalidad, descripcion, notas, cupo_maximo, audiencia, requiere_inscripcion,
       pension, precio,
       requiere_discernimiento_confra, requiere_discernimiento_eqt,
       coordinadores_propuestos, asesor_propuesto, asesor_voluntario, es_apv,
@@ -925,6 +926,16 @@ export default async function EventoDetailPage({
               </div>
             </div>
             <Field label="Modalidad" value={evento.modalidad} />
+            {esRetiroCorto(evento.tipo) && (
+              <>
+                <Field
+                  label="Destinatarios"
+                  value={evento.audiencia === 'abierto' ? AUDIENCIA_RETIRO_LABEL.abierto : AUDIENCIA_RETIRO_LABEL.cerrado}
+                />
+                <Field label="Inscripción previa" value={evento.requiere_inscripcion ? 'Sí' : 'No requiere'} />
+                <Field label="Cupo máximo" value={evento.cupo_maximo != null ? String(evento.cupo_maximo) : null} />
+              </>
+            )}
             <div>
               <p className="text-xs text-muted-foreground">Valor de Inscripción</p>
               {evento.es_apv ? (

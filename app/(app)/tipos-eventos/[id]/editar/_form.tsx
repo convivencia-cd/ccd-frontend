@@ -116,6 +116,8 @@ export default function EditarTipoEventoForm() {
     setFormData(prev => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
+      // Card #118: los retiros cortos son Interno o Abierto; mixto equivale a abierto.
+      ...(name === 'categoria' && value === 'retiro' && prev.alcance === 'mixto' ? { alcance: 'abierto' } : {}),
     }))
   }
 
@@ -265,7 +267,7 @@ export default function EditarTipoEventoForm() {
                   >
                     <option value="interno">Interno</option>
                     <option value="abierto">Abierto</option>
-                    <option value="mixto">Mixto</option>
+                    {formData.categoria !== 'retiro' && <option value="mixto">Mixto</option>}
                   </select>
                 </div>
               </div>

@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { ArrowLeft, Plus, Trash2 } from "lucide-react"
+import { AUDIENCIA_RETIRO_LABEL, esRetiroCorto, requiereInscripcionEfectivo } from "@/lib/eventos/retiro-corto"
 import { createClient } from "@/lib/supabase/client"
 import { LocationFields } from "@/components/location-fields"
 import { Combobox } from "@/components/ui/combobox"
@@ -76,6 +77,7 @@ export default function EditarEventoForm({
     precio: "",
     pension: "",
     audiencia: "cerrado",
+    requiere_inscripcion: true,
     modalidad: "presencial",
     estado: "borrador",
     descripcion: "",
@@ -94,7 +96,7 @@ export default function EditarEventoForm({
       supabase
         .from("eventos")
         .select(
-          "id, nombre, tipo, fecha_solicitud, fecha_inicio, fecha_fin, organizacion_id, casa_retiro_id, cupo_maximo, precio, pension, audiencia, modalidad, estado, descripcion, link_pago_mercadopago, ciudad, codigo_postal, diocesis, provincia_evento, pais_evento, flyer_horizontal_url, flyer_cuadrado_url",
+          "id, nombre, tipo, fecha_solicitud, fecha_inicio, fecha_fin, organizacion_id, casa_retiro_id, cupo_maximo, precio, pension, audiencia, requiere_inscripcion, modalidad, estado, descripcion, link_pago_mercadopago, ciudad, codigo_postal, diocesis, provincia_evento, pais_evento, flyer_horizontal_url, flyer_cuadrado_url",
         )
         .eq("id", id)
         .single(),
@@ -139,6 +141,7 @@ export default function EditarEventoForm({
           precio: evento.precio?.toString() ?? "",
           pension: evento.pension?.toString() ?? "",
           audiencia: evento.audiencia ?? "cerrado",
+          requiere_inscripcion: evento.requiere_inscripcion ?? true,
           modalidad: evento.modalidad ?? "presencial",
           estado: evento.estado ?? "borrador",
           descripcion: evento.descripcion ?? "",
@@ -226,6 +229,9 @@ export default function EditarEventoForm({
         fecha_inicio: formData.fecha_inicio,
         fecha_fin: formData.fecha_fin,
         audiencia: formData.audiencia,
+        requiere_inscripcion: requiereInscripcionEfectivo(
+          formData.tipo, formData.audiencia, formData.requiere_inscripcion,
+        ),
         modalidad: formData.modalidad,
         organizacion_id: formData.organizacion_id || null,
         casa_retiro_id: formData.casa_retiro_id || null,
@@ -637,7 +643,7 @@ export default function EditarEventoForm({
             {/* Audiencia y Modalidad */}
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="audiencia">Audiencia</Label>
+                <Label htmlFor="audiencia">{esRetiroCorto(formData.tipo) ? "Destinatarios" : "Audiencia"}</Label>
                 <select
                   id="audiencia"
                   name="audiencia"
@@ -645,9 +651,22 @@ export default function EditarEventoForm({
                   onChange={handleChange}
                   className="w-full rounded-md border border-border bg-background px-3 py-2 text-foreground text-sm"
                 >
-                  <option value="cerrado">Cerrado</option>
-                  <option value="abierto">Abierto</option>
+                  <option value="cerrado">{esRetiroCorto(formData.tipo) ? AUDIENCIA_RETIRO_LABEL.cerrado : "Cerrado"}</option>
+                  <option value="abierto">{esRetiroCorto(formData.tipo) ? AUDIENCIA_RETIRO_LABEL.abierto : "Abierto"}</option>
                 </select>
+                {esRetiroCorto(formData.tipo) && formData.audiencia === "cerrado" && (
+                  <label className="flex items-center gap-2 pt-1 text-sm text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.requiere_inscripcion}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, requiere_inscripcion: e.target.checked }))
+                      }
+                      className="h-4 w-4 rounded border-border"
+                    />
+                    Requiere inscripción previa
+                  </label>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="modalidad">Modalidad</Label>

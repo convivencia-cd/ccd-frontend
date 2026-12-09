@@ -4,6 +4,7 @@ import { validarCoordinadoresPropuestos } from '@/lib/eventos/coordinadores-tipo
 import { getUserContext, canPerform } from '@/lib/auth/context'
 import { translateSupabaseError } from '@/lib/errors/supabase'
 import { puedeSolicitarTipoEvento } from '@/lib/auth/tipos-eventos-permitidos'
+import { normalizarSolicitudRetiro } from '@/lib/eventos/retiro-corto'
 import { camposFaltantesSolicitud, mensajeFaltantesSolicitud } from '@/lib/eventos/solicitud-requeridos'
 
 export async function POST(request: Request) {
@@ -53,11 +54,11 @@ export async function POST(request: Request) {
 
   // Card #93: si la solicitud no trae valores, se copian los estándar del tipo.
   // Después se cambian en cada retiro desde "Editar retiro".
-  let valoresTipo: { precio_inscripcion: number | null; precio_pension: number | null } | null = null
+  let valoresTipo: { categoria: string; precio_inscripcion: number | null; precio_pension: number | null } | null = null
   if (body.tipo_evento_id) {
     const { data } = await supabase
       .from('tipos_eventos')
-      .select('precio_inscripcion, precio_pension')
+      .select('categoria, precio_inscripcion, precio_pension')
       .eq('id', body.tipo_evento_id)
       .maybeSingle()
     valoresTipo = data
@@ -65,9 +66,15 @@ export async function POST(request: Request) {
   const valor = (enviado: unknown, estandar: number | null | undefined) =>
     enviado != null && enviado !== '' ? Number(enviado) : Number(estandar ?? 0)
 
+  // Card #118: nombre propio, interno/abierto, inscripción y cupo. La categoría
+  // sale del tipo de retiro guardado, no del cliente.
+  const tipo = valoresTipo?.categoria ?? body.tipo
+  const solicitud = normalizarSolicitudRetiro(tipo, body)
+  if (solicitud.error !== null) return NextResponse.json({ error: solicitud.error }, { status: 400 })
+
   const insertData: Record<string, unknown> = {
     nombre: body.nombre,
-    tipo: body.tipo,
+    tipo,
     tipo_evento_id: body.tipo_evento_id || null,
     modalidad: body.modalidad ?? 'presencial',
     fecha_inicio: body.fecha_inicio,
@@ -92,6 +99,7 @@ export async function POST(request: Request) {
     solicitado_por: ctx.persona_id ?? null,
     // No se toma del cliente: la fecha de solicitud es siempre la fecha real de envío.
     fecha_solicitud: estado === 'solicitud' ? today : null,
+    ...solicitud.campos,
   }
 
   const { data, error } = await supabase
