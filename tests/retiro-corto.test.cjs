@@ -41,3 +41,11 @@ test('el alcance del tipo precarga la audiencia; mixto = abierto', () => {
   assert.deepEqual(['interno', 'abierto', 'mixto', null].map(r.audienciaSugerida),
     ['cerrado', 'abierto', 'abierto', 'cerrado'])
 })
+
+test('solo cecistas: retiro corto cerrado; el resto es público', () => {
+  assert.equal(r.esSoloCecistas({ tipo: 'retiro', audiencia: 'cerrado' }), true)
+  for (const ev of [{ tipo: 'retiro', audiencia: 'abierto' }, { tipo: 'retiro', audiencia: null },
+    { tipo: 'convivencia', audiencia: 'cerrado' }, { tipo: 'taller', audiencia: 'cerrado' }, {}]) {
+    assert.equal(r.esSoloCecistas(ev), false, JSON.stringify(ev))
+  }
+})

@@ -21,6 +21,20 @@ export const permiteNombrePropio = (tipo: string | null | undefined) =>
 export const audienciaSugerida = (alcance: string | null | undefined): Audiencia =>
   alcance === 'abierto' || alcance === 'mixto' ? 'abierto' : 'cerrado'
 
+/**
+ * Retiro corto interno: solo lo ven los cecistas (usuarios internos), nunca la
+ * web pública ni las cuentas de Participante. Misma regla que la RLS de 108.
+ */
+export const esSoloCecistas = (ev: { tipo?: string | null; audiencia?: string | null }) =>
+  esRetiroCorto(ev.tipo) && ev.audiencia === 'cerrado'
+
+/**
+ * Filtro PostgREST (`.or(...)`) que deja afuera los retiros cortos internos.
+ * Equivale a `tipo IS DISTINCT FROM 'retiro' OR audiencia IS DISTINCT FROM 'cerrado'`.
+ */
+export const FILTRO_VISIBLE_PUBLICO =
+  'tipo.is.null,tipo.neq.retiro,audiencia.is.null,audiencia.neq.cerrado'
+
 /** Solo un retiro corto interno puede prescindir de la inscripción. */
 export const requiereInscripcionEfectivo = (
   tipo: string | null | undefined,

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
+import { esSoloCecistas } from '@/lib/eventos/retiro-corto'
 import { getPublicOrigin } from '@/lib/http'
 import { notificarAltaInteresado } from '@/lib/interesados/notificar-alta'
 
@@ -34,12 +35,13 @@ export async function POST(request: Request) {
   // Verify the event exists and is published
   const { data: evento } = await supabaseAdmin
     .from('eventos')
-    .select('id, nombre, estado, fecha_inicio')
+    .select('id, nombre, estado, fecha_inicio, tipo, audiencia')
     .eq('id', evento_id)
     .eq('estado', 'publicado')
     .single()
 
-  if (!evento) {
+  // Card #118: los retiros internos solo se anotan desde el panel del cecista.
+  if (!evento || esSoloCecistas(evento)) {
     return NextResponse.json({ error: 'El retiro no está disponible.' }, { status: 404 })
   }
   const cerrada = motivoInscripcionCerrada(evento)

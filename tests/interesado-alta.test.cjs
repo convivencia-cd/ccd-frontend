@@ -127,9 +127,14 @@ const jsonResponse = { NextResponse: { json: (body, init) => Response.json(body,
 const request = body => new Request('https://app.example.com/api/interes', { method: 'POST', body: JSON.stringify(body) })
 const params = { params: Promise.resolve({ id: 'retreat' }) }
 const publicBody = { nombre: 'Ana', apellido: 'Pérez', evento_id: 'retreat', email: 'ana@example.com', telefono: '1234' }
+// Módulos reales sin dependencias: la regla de vigencia y la de retiros internos.
+const eventoModules = {
+  '@/lib/eventos/vigencia-inscripcion': load('lib/eventos/vigencia-inscripcion.ts'),
+  '@/lib/eventos/retiro-corto': load('lib/eventos/retiro-corto.ts'),
+}
 function publicRoute(db, sent) {
   return load('app/api/public/interes/route.ts', {
-    '@supabase/supabase-js': { createClient: () => db }, 'next/server': jsonResponse,
+    ...eventoModules, '@supabase/supabase-js': { createClient: () => db }, 'next/server': jsonResponse,
     '@/lib/http': { getPublicOrigin },
     '@/lib/interesados/notificar-alta': { notificarAltaInteresado: async (...args) => { db.done(); sent.push(args) } },
   }).POST
@@ -160,7 +165,7 @@ test('alta pública duplicada o fallida no notifica', async () => {
 
 function privateRoute(name, db, sent, ctx = { persona_id: 'session-person' }, allowed = true) {
   return load(`app/api/eventos/[id]/${name}/route.ts`, {
-    'next/server': jsonResponse, '@/lib/supabase/server': { createClient: async () => db },
+    ...eventoModules, 'next/server': jsonResponse, '@/lib/supabase/server': { createClient: async () => db },
     '@/lib/auth/context': { getUserContext: async () => ctx }, '@/lib/http': { getPublicOrigin },
     '@/lib/interesados/notificar-alta': { notificarAltaInteresado: async (...args) => { db.done(); sent.push(args) } },
     '@/lib/eventos/equipo': { ROLES_EVENTO: ['convivente', 'servidor'],
@@ -209,4 +214,30 @@ test('sin sesión, sin persona o sin permiso no hay alta ni notificación', asyn
     assert.equal(sent.length, 0)
     assert.ok(db.calls.every(c => !c.action))
   }
+})
+
+test('retiro interno: el alta pública no lo encuentra', async () => {
+  const db = database([{ table: 'eventos', data: event({ tipo: 'retiro', audiencia: 'cerrado' }) }]), sent = []
+  const response = await publicRoute(db, sent)(request(publicBody))
+  assert.equal(response.status, 404)
+  assert.equal(sent.length, 0)
+  assert.ok(db.calls.every(c => !c.action))
+})
+
+test('retiro interno: solo un usuario interno puede anotarse con su sesión', async () => {
+  for (const [ctx, status] of [[{ persona_id: 'session-person', es_interno: false }, 404], [{ persona_id: 'session-person', es_interno: true }, 200]]) {
+    const steps = [{ table: 'eventos', data: event({ tipo: 'retiro', audiencia: 'cerrado', requiere_inscripcion: true }) }]
+    if (status === 200) steps.push({ table: 'evento_participantes', data: { id: 'interest' } })
+    const db = database(steps), sent = []
+    const response = await privateRoute('interes', db, sent, ctx)(request({}), params)
+    assert.equal(response.status, status)
+    assert.equal(sent.length, status === 200 ? 1 : 0)
+  }
+})
+
+test('retiro sin inscripción previa: no se registra interés', async () => {
+  const db = database([{ table: 'eventos', data: event({ tipo: 'retiro', audiencia: 'cerrado', requiere_inscripcion: false }) }]), sent = []
+  const response = await privateRoute('interes', db, sent, { persona_id: 'session-person', es_interno: true })(request({}), params)
+  assert.equal(response.status, 422)
+  assert.ok(db.calls.every(c => !c.action))
 })

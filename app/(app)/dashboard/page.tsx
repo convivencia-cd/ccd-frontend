@@ -37,6 +37,7 @@ import {
 import Link from "next/link"
 import { Suspense } from "react"
 import { PanelParticipante } from "./_components/panel-participante"
+import { RetirosCecistas } from "./_components/retiros-cecistas"
 import { CalendarioInicio, CalendarioInicioSkeleton } from "./_components/calendario-inicio"
 
 const ROLE_LABELS: Record<string, string> = {
@@ -820,6 +821,11 @@ export default async function DashboardPage() {
           </Link>
         )}
       </div>
+
+      {/* Card #118: retiros cortos internos publicados, solo para cecistas */}
+      <Suspense fallback={null}>
+        <RetirosCecistas ctx={ctx} />
+      </Suspense>
 
       {/* Calendario de Retiros: todos los eventos visibles + mi rol en cada uno */}
       <Suspense fallback={<CalendarioInicioSkeleton />}>

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { createClient } from "@/lib/supabase/server"
+import { FILTRO_VISIBLE_PUBLICO } from "@/lib/eventos/retiro-corto"
 import { EventosPublicosGrid } from "@/components/landing/EventosPublicosGrid"
 import {
   PanelPublicacionEventos,
@@ -78,6 +79,7 @@ export default async function LandingPage({
     .from("eventos")
     .select(panelSelect)
     .in("estado", estadosPanel)
+    .or(FILTRO_VISIBLE_PUBLICO)
     .order("fecha_inicio", { ascending: true })
 
   if (filters.confraternidad) panelQuery = panelQuery.eq("organizacion_id", filters.confraternidad)
@@ -103,12 +105,14 @@ export default async function LandingPage({
       .from("eventos")
       .select(eventosSelect)
       .eq("estado", "publicado")
+      .or(FILTRO_VISIBLE_PUBLICO)
       .gte("fecha_fin", today)
       .order("fecha_inicio", { ascending: true }),
     supabase
       .from("eventos")
       .select(eventosSelect)
       .or(`estado.eq.finalizado,and(estado.eq.publicado,fecha_fin.lt.${today})`)
+      .or(FILTRO_VISIBLE_PUBLICO)
       .order("fecha_inicio", { ascending: false })
       .limit(12),
     panelQuery,
@@ -132,7 +136,8 @@ export default async function LandingPage({
     supabase
       .from("eventos")
       .select("provincia_evento, ciudad")
-      .in("estado", ["publicado", "suspendido"]),
+      .in("estado", ["publicado", "suspendido"])
+      .or(FILTRO_VISIBLE_PUBLICO),
   ])
 
   const panelEventos = (panelEventosData ?? []) as unknown as PanelEvento[]

@@ -3,6 +3,8 @@ import { getUserContext } from '@/lib/auth/context'
 import { createClient } from '@/lib/supabase/server'
 import { getPublicOrigin } from '@/lib/http'
 import { notificarAltaInteresado } from '@/lib/interesados/notificar-alta'
+import { esSoloCecistas } from '@/lib/eventos/retiro-corto'
+import { motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
 
 /** Alta propia de un usuario registrado; la identidad siempre viene de la sesión. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -16,9 +18,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Las notas deben ser texto.' }, { status: 400 })
   }
   const supabase = await createClient()
-  const { data: evento } = await supabase.from('eventos').select('id')
+  const { data: evento } = await supabase.from('eventos').select('id, estado, fecha_inicio, tipo, audiencia, requiere_inscripcion')
     .eq('id', id).eq('estado', 'publicado').single()
-  if (!evento) return NextResponse.json({ error: 'El retiro no está disponible.' }, { status: 404 })
+  if (!evento || (esSoloCecistas(evento) && !ctx.es_interno)) {
+    return NextResponse.json({ error: 'El retiro no está disponible.' }, { status: 404 })
+  }
+  // Card #118: un retiro interno puede no requerir inscripción.
+  if (evento.requiere_inscripcion === false) {
+    return NextResponse.json({ error: 'Este retiro no requiere inscripción.' }, { status: 422 })
+  }
+  const cerrada = motivoInscripcionCerrada(evento)
+  if (cerrada) return NextResponse.json({ error: cerrada }, { status: 409 })
 
   const { data: creado, error } = await supabase.from('evento_participantes').insert({
     evento_id: id,

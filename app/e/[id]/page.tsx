@@ -6,6 +6,8 @@ import { ArrowLeft, CalendarDays, MapPin, Users, Phone, Mail, Building2, BookOpe
 import { Badge } from '@/components/ui/badge'
 import { InteresModalWrapper } from '@/components/landing/InteresModalWrapper'
 import { motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
+import { getUserContext } from '@/lib/auth/context'
+import { AUDIENCIA_RETIRO_LABEL, esRetiroCorto, esSoloCecistas } from '@/lib/eventos/retiro-corto'
 
 // El precio y el estado del evento pueden cambiar en cualquier momento — no
 // cachear esta página.
@@ -129,7 +131,7 @@ export default async function PublicEventDetailPage({
       .from('eventos')
       .select(`
         id, nombre, tipo, estado, fecha_inicio, fecha_fin,
-        modalidad, descripcion, notas, cupo_maximo, audiencia,
+        modalidad, descripcion, notas, cupo_maximo, audiencia, requiere_inscripcion,
         ciudad, codigo_postal, diocesis, provincia_evento, pais_evento,
         es_apv, precio,
         flyer_horizontal_url, flyer_cuadrado_url,
@@ -154,6 +156,14 @@ export default async function PublicEventDetailPage({
   ])
 
   if (!evento) notFound()
+
+  // Card #118: un retiro corto interno no existe para la web pública, ni por
+  // link directo. Lo ven solo los usuarios internos (cecistas).
+  const soloCecistas = esSoloCecistas(evento)
+  if (soloCecistas) {
+    const ctx = await getUserContext()
+    if (!ctx?.es_interno) notFound()
+  }
 
   // Card #111: también se cierra cuando llega la fecha de inicio.
   const motivoCierre = motivoInscripcionCerrada(evento)
@@ -427,7 +437,11 @@ export default async function PublicEventDetailPage({
                 <Users className="h-5 w-5 shrink-0 mt-0.5 text-[#F08020]" aria-hidden="true" />
                 <div>
                   <p className="text-xs text-muted-foreground uppercase tracking-wide mb-0.5">Dirigido a</p>
-                  <p className="text-sm font-medium text-foreground">{evento.audiencia}</p>
+                  <p className="text-sm font-medium text-foreground">
+                    {esRetiroCorto(evento.tipo)
+                      ? AUDIENCIA_RETIRO_LABEL[evento.audiencia === 'cerrado' ? 'cerrado' : 'abierto']
+                      : evento.audiencia}
+                  </p>
                 </div>
               </div>
             )}
@@ -516,7 +530,16 @@ export default async function PublicEventDetailPage({
 
           {/* CTA */}
           <div className="border-t border-border pt-6">
-            {inscripcionesAbiertas ? (
+            {soloCecistas && !evento.requiere_inscripcion ? (
+              <p className="text-sm text-muted-foreground">
+                Este retiro no requiere inscripción: se toma asistencia el día del retiro.
+              </p>
+            ) : soloCecistas && inscripcionesAbiertas ? (
+              <p className="text-sm text-muted-foreground">
+                Para anotarte, usá el botón <strong>Quiero participar</strong> en tu{' '}
+                <Link href="/dashboard" className="text-[#F08020] hover:underline">panel de inicio</Link>.
+              </p>
+            ) : inscripcionesAbiertas ? (
               <div className="flex flex-col sm:flex-row gap-3 items-start">
                 <InteresModalWrapper
                   eventoId={evento.id}
