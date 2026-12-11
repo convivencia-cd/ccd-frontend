@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getUserContext } from '@/lib/auth/context'
 import { canTomarAsistencia } from '@/lib/eventos/equipo'
 import { getPublicOrigin } from '@/lib/http'
+import { requiereInscripcionEfectivo } from '@/lib/eventos/retiro-corto'
 import {
   crearAccesoParticipante,
   type ResultadoAccesoParticipante,
@@ -21,12 +22,14 @@ export async function POST(
   }
 
   const body = await request.json().catch(() => null)
-  const participanteId = body?.participante_id as string | undefined
+  let participanteId = body?.participante_id as string | undefined
   const metodo = body?.metodo as string | undefined
+  // Card #118: en un retiro sin inscripción previa se agrega a quien llegó.
+  const personaIdSinInscripcion = typeof body?.persona_id === 'string' ? body.persona_id : undefined
 
-  if (!participanteId || (metodo !== 'qr' && metodo !== 'manual')) {
+  if ((!participanteId && !personaIdSinInscripcion) || (metodo !== 'qr' && metodo !== 'manual')) {
     return NextResponse.json(
-      { error: 'Parámetros inválidos: se requiere participante_id y metodo (qr|manual).' },
+      { error: 'Parámetros inválidos: se requiere participante_id (o persona_id) y metodo (qr|manual).' },
       { status: 400 }
     )
   }
@@ -36,7 +39,7 @@ export async function POST(
   // The event must be publishable/running to take attendance
   const { data: evento, error: eventoError } = await supabase
     .from('eventos')
-    .select('id, nombre, estado, organizacion_id, fraternidad_id, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id')
+    .select('id, nombre, estado, tipo, audiencia, requiere_inscripcion, organizacion_id, fraternidad_id, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id')
     .eq('id', id)
     .single()
 
@@ -61,6 +64,60 @@ export async function POST(
     )
   }
 
+  if (!participanteId && personaIdSinInscripcion) {
+    if (requiereInscripcionEfectivo(evento.tipo, evento.audiencia, evento.requiere_inscripcion)) {
+      return NextResponse.json(
+        { error: 'Este retiro requiere inscripción: solo se toma asistencia a los inscriptos.' },
+        { status: 422 }
+      )
+    }
+    // Ya se validó el permiso de tomar asistencia en ESTE retiro; el alta se
+    // hace con service role porque ese permiso no siempre incluye el de
+    // gestionar participantes (que es lo que pide la RLS para insertar).
+    const admin = createAdminClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!,
+      { auth: { autoRefreshToken: false, persistSession: false } }
+    )
+    const { data: persona } = await admin
+      .from('personas')
+      .select('id, tipo_persona')
+      .eq('id', personaIdSinInscripcion)
+      .is('fecha_baja', null)
+      .maybeSingle()
+    if (!persona) {
+      return NextResponse.json({ error: 'Persona no encontrada.' }, { status: 404 })
+    }
+    const { data: existente } = await admin
+      .from('evento_participantes')
+      .select('id, estado_participacion')
+      .eq('evento_id', id)
+      .eq('persona_id', persona.id)
+      .maybeSingle()
+    if (existente) {
+      participanteId = existente.id
+      // Estaba anotada de otra forma (interesada, dada de baja…) pero vino:
+      // queda lista para marcarle el presente abajo.
+      if (existente.estado_participacion !== 'en_curso' && existente.estado_participacion !== 'inscripto') {
+        const { error } = await admin.from('evento_participantes')
+          .update({ estado_participacion: 'inscripto' }).eq('id', existente.id)
+        if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+      }
+    } else {
+      const { data: creado, error } = await admin.from('evento_participantes').insert({
+        evento_id: id,
+        persona_id: persona.id,
+        rol_en_evento: 'convivente',
+        estado_participacion: 'inscripto',
+        tipo_participante: persona.tipo_persona === 'cecista' ? 'cecista' : 'no_cecista',
+      }).select('id').single()
+      if (error || !creado) {
+        return NextResponse.json({ error: error?.message ?? 'No se pudo agregar a la persona.' }, { status: 400 })
+      }
+      participanteId = creado.id
+    }
+  }
+
   // The QR must belong to a participant of THIS event
   const { data: participante, error: partError } = await supabase
     .from('evento_participantes')
@@ -81,7 +138,7 @@ export async function POST(
 
   // Already present → idempotent success
   if (participante.estado_participacion === 'en_curso') {
-    return NextResponse.json({ estado: 'en_curso', nombre, already: true })
+    return NextResponse.json({ estado: 'en_curso', nombre, already: true, participante_id: participanteId })
   }
 
   if (participante.estado_participacion !== 'inscripto') {
@@ -130,5 +187,5 @@ export async function POST(
     }
   }
 
-  return NextResponse.json({ estado: 'en_curso', nombre, already: false, acceso })
+  return NextResponse.json({ estado: 'en_curso', nombre, already: false, acceso, participante_id: participanteId })
 }

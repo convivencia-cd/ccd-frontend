@@ -102,7 +102,7 @@ export async function RetirosCecistas({ ctx }: { ctx: UserContext }) {
                   )}
                   <div className="mt-auto pt-2">
                     {!r.requiere_inscripcion ? (
-                      <p className="text-sm text-muted-foreground">No requiere inscripción: se toma asistencia el día del retiro.</p>
+                      <p className="text-sm text-muted-foreground">No requiere inscripción: andá directamente, se toma asistencia el día del retiro.</p>
                     ) : miEstado?.estado === 'interesado' ? (
                       cerrada ? (
                         <p className="text-sm text-muted-foreground">{cerrada}</p>

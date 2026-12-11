@@ -8,6 +8,7 @@ import { getUserContext } from '@/lib/auth/context'
 import { canTomarAsistencia } from '@/lib/eventos/equipo'
 import { formatDateAR } from '@/lib/utils'
 import { AsistenciaCheckin } from './asistencia-checkin'
+import { requiereInscripcionEfectivo } from '@/lib/eventos/retiro-corto'
 
 export default async function AsistenciaPage({
   params,
@@ -21,7 +22,7 @@ export default async function AsistenciaPage({
 
   const { data: evento } = await supabase
     .from('eventos')
-    .select('id, nombre, estado, organizacion_id, fraternidad_id, fecha_inicio, fecha_fin, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id')
+    .select('id, nombre, estado, tipo, audiencia, requiere_inscripcion, organizacion_id, fraternidad_id, fecha_inicio, fecha_fin, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id')
     .eq('id', id)
     .single()
 
@@ -90,6 +91,7 @@ export default async function AsistenciaPage({
           eventoId={id}
           estadoEvento={evento.estado}
           participantes={participantes}
+          sinInscripcion={!requiereInscripcionEfectivo(evento.tipo, evento.audiencia, evento.requiere_inscripcion)}
         />
       )}
     </div>
