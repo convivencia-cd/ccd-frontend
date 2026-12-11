@@ -4,9 +4,8 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 
-// Alta propia del cecista con su sesión. Hasta la etapa 4 de la card #118
-// (inscripción directa) sigue el circuito de convivencia: queda como
-// interesado y el centralizador le manda el link de inscripción.
+// Card #118, inscripción directa: el cecista se anota con su sesión y va
+// directo a la ficha de inscripción, sin esperar a un centralizador.
 export function QuieroParticiparCecista({ eventoId }: { eventoId: string }) {
   const router = useRouter()
   const [enviando, setEnviando] = useState(false)
@@ -22,6 +21,10 @@ export function QuieroParticiparCecista({ eventoId }: { eventoId: string }) {
         body: JSON.stringify({}),
       })
       const body = await res.json().catch(() => ({}))
+      if (res.ok && typeof body.url === 'string') {
+        router.push(body.url)
+        return
+      }
       // 409 = ya estaba registrado: se refresca y muestra su estado.
       if (!res.ok && res.status !== 409) throw new Error(body.error ?? 'No se pudo registrar.')
       router.refresh()
@@ -34,12 +37,12 @@ export function QuieroParticiparCecista({ eventoId }: { eventoId: string }) {
   return (
     <div className="space-y-1.5">
       <Button className="w-full" onClick={anotarme} disabled={enviando}>
-        {enviando ? 'Registrando…' : 'Quiero participar'}
+        {enviando ? 'Abriendo la ficha…' : 'Inscribirme'}
       </Button>
       {error ? (
         <p className="text-xs text-destructive" role="alert">{error}</p>
       ) : (
-        <p className="text-xs text-muted-foreground">Un centralizador te va a contactar para completar la inscripción.</p>
+        <p className="text-xs text-muted-foreground">Completás tus datos y, si tiene costo, pagás ahí mismo.</p>
       )}
     </div>
   )

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Calendar, Lock, MapPin } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import type { UserContext } from '@/lib/auth/context'
 import { createClient } from '@/lib/supabase/server'
@@ -11,7 +12,6 @@ import { QuieroParticiparCecista } from './quiero-participar-cecista'
 // internos). La RLS ya los oculta a anónimos y Participantes.
 
 const ESTADO_LABEL: Record<string, string> = {
-  interesado: 'Ya registraste tu interés',
   inscripto: 'Estás inscripto',
   en_curso: 'Asististe',
   completado: 'Asististe',
@@ -50,15 +50,15 @@ export async function RetirosCecistas({ ctx }: { ctx: UserContext }) {
   const retiros = (data ?? []) as unknown as RetiroInterno[]
   if (retiros.length === 0) return null
 
-  const misEstados = new Map<string, string>()
+  const misEstados = new Map<string, { id: string; estado: string }>()
   if (ctx.persona_id) {
     const { data: mias } = await supabase
       .from('evento_participantes')
-      .select('evento_id, estado_participacion')
+      .select('id, evento_id, estado_participacion')
       .eq('persona_id', ctx.persona_id)
       .in('evento_id', retiros.map(r => r.id))
       .neq('estado_participacion', 'cancelado')
-    for (const p of mias ?? []) misEstados.set(p.evento_id, p.estado_participacion)
+    for (const p of mias ?? []) misEstados.set(p.evento_id, { id: p.id, estado: p.estado_participacion })
   }
 
   return (
@@ -103,8 +103,19 @@ export async function RetirosCecistas({ ctx }: { ctx: UserContext }) {
                   <div className="mt-auto pt-2">
                     {!r.requiere_inscripcion ? (
                       <p className="text-sm text-muted-foreground">No requiere inscripción: se toma asistencia el día del retiro.</p>
+                    ) : miEstado?.estado === 'interesado' ? (
+                      cerrada ? (
+                        <p className="text-sm text-muted-foreground">{cerrada}</p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <Button asChild className="w-full">
+                            <Link href={`/pago/${miEstado.id}`}>Completar inscripción</Link>
+                          </Button>
+                          <p className="text-xs text-muted-foreground">Empezaste la inscripción y falta terminarla.</p>
+                        </div>
+                      )
                     ) : miEstado ? (
-                      <p className="text-sm font-medium text-green-700 dark:text-green-400">{ESTADO_LABEL[miEstado] ?? miEstado}</p>
+                      <p className="text-sm font-medium text-green-700 dark:text-green-400">{ESTADO_LABEL[miEstado.estado] ?? miEstado.estado}</p>
                     ) : cerrada ? (
                       <p className="text-sm text-muted-foreground">{cerrada}</p>
                     ) : ctx.persona_id ? (

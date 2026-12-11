@@ -231,8 +231,46 @@ test('retiro interno: solo un usuario interno puede anotarse con su sesión', as
     const db = database(steps), sent = []
     const response = await privateRoute('interes', db, sent, ctx)(request({}), params)
     assert.equal(response.status, status)
-    assert.equal(sent.length, status === 200 ? 1 : 0)
+    assert.equal(sent.length, 0)
   }
+})
+
+test('retiro interno: inscripción directa a la ficha, sin aviso a centralizadores', async () => {
+  const db = database([
+    { table: 'eventos', data: event({ tipo: 'retiro', audiencia: 'cerrado', requiere_inscripcion: true }) },
+    { table: 'evento_participantes', data: { id: 'interest' } },
+  ]), sent = []
+  const response = await privateRoute('interes', db, sent, { persona_id: 'session-person', es_interno: true })(request({}), params)
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).url, '/pago/interest')
+  assert.equal(db.calls.at(-1).values.estado_participacion, 'interesado')
+  assert.equal(sent.length, 0)
+})
+
+test('retiro interno: si ya empezó, retoma su ficha; si ya está inscripto, 409', async () => {
+  for (const [estado, status] of [['interesado', 200], ['inscripto', 409]]) {
+    const db = database([
+      { table: 'eventos', data: event({ tipo: 'retiro', audiencia: 'cerrado', requiere_inscripcion: true }) },
+      { table: 'evento_participantes', error: { code: '23505' } },
+      { table: 'evento_participantes', data: { id: 'previo', estado_participacion: estado } },
+    ]), sent = []
+    const response = await privateRoute('interes', db, sent, { persona_id: 'session-person', es_interno: true })(request({}), params)
+    assert.equal(response.status, status)
+    if (status === 200) assert.equal((await response.json()).url, '/pago/previo')
+    assert.equal(sent.length, 0)
+    db.done()
+  }
+})
+
+test('retiro abierto: sigue el circuito de interesado con aviso', async () => {
+  const db = database([
+    { table: 'eventos', data: event({ tipo: 'retiro', audiencia: 'abierto', requiere_inscripcion: true }) },
+    { table: 'evento_participantes', data: { id: 'interest' } },
+  ]), sent = []
+  const response = await privateRoute('interes', db, sent, { persona_id: 'session-person', es_interno: true })(request({}), params)
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).url, undefined)
+  assert.equal(sent.length, 1)
 })
 
 test('retiro sin inscripción previa: no se registra interés', async () => {

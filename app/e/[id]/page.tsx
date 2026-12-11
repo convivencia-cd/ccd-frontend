@@ -536,7 +536,7 @@ export default async function PublicEventDetailPage({
               </p>
             ) : soloCecistas && inscripcionesAbiertas ? (
               <p className="text-sm text-muted-foreground">
-                Para anotarte, usá el botón <strong>Quiero participar</strong> en tu{' '}
+                Para anotarte, usá el botón <strong>Inscribirme</strong> en tu{' '}
                 <Link href="/dashboard" className="text-[#F08020] hover:underline">panel de inicio</Link>.
               </p>
             ) : inscripcionesAbiertas ? (
