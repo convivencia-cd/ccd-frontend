@@ -12,6 +12,9 @@ interface SeguimientoActionsProps {
   notasSeguimiento: string | null
   /** Email de la persona: sin él no se puede mandar el link de pago. */
   email: string | null
+  /** Card #118: beca de inscripción de la persona (se carga antes de mandar el link). */
+  becaInscripcion: number
+  becadoPor: string | null
 }
 
 const ESTADOS_CONTACTO = [
@@ -37,11 +40,16 @@ export function SeguimientoActions({
   medioContacto,
   notasSeguimiento,
   email,
+  becaInscripcion,
+  becadoPor,
 }: SeguimientoActionsProps) {
   const router = useRouter()
   const [estado, setEstado] = useState(estadoContacto ?? "no_contactado")
   const [medio, setMedio] = useState(medioContacto ?? "")
   const [notas, setNotas] = useState(notasSeguimiento ?? "")
+  const [beca, setBeca] = useState(becaInscripcion > 0 ? String(becaInscripcion) : "")
+  const [becado, setBecado] = useState(becadoPor ?? "")
+  const becaDirty = Number(beca || 0) !== becaInscripcion || becado.trim() !== (becadoPor ?? "")
   const [isSaving, setIsSaving] = useState(false)
   const [isResending, setIsResending] = useState(false)
   const [resultado, setResultado] = useState<Resultado | null>(null)
@@ -50,7 +58,8 @@ export function SeguimientoActions({
   const dirty =
     estado !== (estadoContacto ?? "no_contactado") ||
     medio !== (medioContacto ?? "") ||
-    notas !== (notasSeguimiento ?? "")
+    notas !== (notasSeguimiento ?? "") ||
+    becaDirty
 
   const yaConfirmado = (estadoContacto ?? "no_contactado") === "confirmado"
   // Confirmar dispara un mail; sin dirección no hay nada que mandar.
@@ -70,6 +79,7 @@ export function SeguimientoActions({
           medio_contacto: medio || null,
           notas_seguimiento: notas.trim() || null,
           reenviar,
+          ...(becaDirty ? { beca_inscripcion: beca.trim() === "" ? 0 : Number(beca), becado_por: becado.trim() || null } : {}),
         }),
       })
       const data = await res.json()
@@ -155,6 +165,35 @@ export function SeguimientoActions({
         placeholder="Nota de seguimiento..."
         className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground"
       />
+
+      <div className="grid grid-cols-2 gap-2">
+        <input
+          type="number"
+          min={0}
+          step="0.01"
+          inputMode="decimal"
+          value={beca}
+          onChange={(e) => {
+            setBeca(e.target.value)
+            setResultado(null)
+          }}
+          placeholder="Beca inscr. $"
+          aria-label="Beca de inscripción en pesos"
+          className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground"
+        />
+        <input
+          type="text"
+          maxLength={200}
+          value={becado}
+          onChange={(e) => {
+            setBecado(e.target.value)
+            setResultado(null)
+          }}
+          placeholder="Becado por"
+          aria-label="Quién paga la beca"
+          className="rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground"
+        />
+      </div>
 
       {estado === "confirmado" && !yaConfirmado && email && (
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">

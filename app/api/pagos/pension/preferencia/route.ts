@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import { MercadoPagoConfig, Preference } from 'mercadopago'
 import { getUserContext, canPerform } from '@/lib/auth/context'
 import { esCentralizadorDeEvento } from '@/lib/eventos/cierre'
-import { valorPensionEfectivo, calcularSaldoPension } from '@/lib/eventos/pension'
+import { valorPensionEfectivo } from '@/lib/eventos/pension'
+import { saldoPension } from '@/lib/eventos/saldo'
 import { resolverCuentaEvento } from '@/lib/mercadopago/org-account'
 import { getPublicOrigin } from '@/lib/http'
 
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
   const { data: participante } = await supabaseAdmin
     .from('evento_participantes')
     .select(
-      'id, valor_pension, beca_pension, evento:eventos!evento_id(id, nombre, pension, organizacion_id, fraternidad_id, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id)'
+      'id, valor_pension, beca_pension, evento:eventos!evento_id(id, nombre, pension, beca_pension_total, organizacion_id, fraternidad_id, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id)'
     )
     .eq('id', eventoParticipanteId)
     .single()
@@ -51,6 +52,7 @@ export async function POST(request: Request) {
     id: string
     nombre: string
     pension: number | null
+    beca_pension_total: boolean | null
     organizacion_id: string | null
     fraternidad_id: string | null
     centralizador_1_persona_id: string | null
@@ -77,7 +79,8 @@ export async function POST(request: Request) {
   if (valorPension <= 0) {
     return NextResponse.json({ error: 'Este retiro no tiene precio de pensión configurado.' }, { status: 400 })
   }
-  const monto = calcularSaldoPension(valorPension, Number(participante.beca_pension || 0))
+  // Card #118: también descuenta la beca del retiro entero.
+  const monto = saldoPension(evento, participante)
   if (monto <= 0) {
     return NextResponse.json(
       { error: 'La beca cubre toda la pensión de este participante: no hay saldo para cobrar.' },

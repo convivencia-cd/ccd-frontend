@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import { becaInscripcionOtorgada, becaPensionOtorgada, type ParticipanteSaldo } from '@/lib/eventos/saldo'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft, Lock } from 'lucide-react'
@@ -31,7 +32,7 @@ export default async function InformeEconomicoPage({
   const { data: evento } = await supabase
     .from('eventos')
     .select(`
-      id, nombre, estado, fecha_inicio, fecha_fin, precio, ciudad, provincia_evento,
+      id, nombre, estado, fecha_inicio, fecha_fin, precio, pension, beca_inscripcion_total, beca_pension_total, becado_por, ciudad, provincia_evento,
       organizacion_id, fraternidad_id,
       centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id,
       centralizador_1_nombre, centralizador_2_nombre, centralizador_3_nombre,
@@ -63,7 +64,7 @@ export default async function InformeEconomicoPage({
       .maybeSingle(),
     supabase
       .from('evento_participantes')
-      .select('rol_en_evento, beca_pension, persona:personas!persona_id(nombre, apellido)')
+      .select('rol_en_evento, estado_participacion, valor_inscripcion, valor_pension, beca_inscripcion, beca_pension, becado_por, persona:personas!persona_id(nombre, apellido)')
       .eq('evento_id', id)
       .neq('estado_participacion', 'cancelado'),
   ])
@@ -76,16 +77,25 @@ export default async function InformeEconomicoPage({
 
   const conteo = { asistentes: 0, servidores: 0, auxiliares: 0 }
   const becas: BecaOtorgada[] = []
-  type Part = { rol_en_evento: string; beca_pension: number | null; persona: { nombre: string; apellido: string } | null }
+  type Part = ParticipanteSaldo & {
+    rol_en_evento: string
+    estado_participacion: string
+    becado_por: string | null
+    persona: { nombre: string; apellido: string } | null
+  }
   for (const p of (parts ?? []) as unknown as Part[]) {
     if (p.rol_en_evento === 'convivente') {
       conteo.asistentes++
-      if (Number(p.beca_pension ?? 0) > 0) {
-        becas.push({
-          nombre: p.persona ? `${p.persona.apellido}, ${p.persona.nombre}` : '—',
-          importe: Number(p.beca_pension),
-        })
-      }
+      // Card #118: becas de inscripción y pensión, personales o del retiro
+      // entero. Solo cuenta a quien quedó inscripto (un interesado no usó nada).
+      if (p.estado_participacion === 'interesado') continue
+      const nombre = p.persona ? `${p.persona.apellido}, ${p.persona.nombre}` : '—'
+      const becadoPor = p.becado_por ?? evento.becado_por
+      const sufijo = becadoPor ? ` (becado por ${becadoPor})` : ''
+      const inscripcion = becaInscripcionOtorgada(evento, p)
+      const pension = becaPensionOtorgada(evento, p)
+      if (pension > 0) becas.push({ nombre: `${nombre} — pensión${sufijo}`, importe: pension })
+      if (inscripcion > 0) becas.push({ nombre: `${nombre} — inscripción${sufijo}`, importe: inscripcion })
     } else if (p.rol_en_evento === 'equipo_auxiliar') conteo.auxiliares++
     else if ((ROLES_SERVIDORES as readonly string[]).includes(p.rol_en_evento)) conteo.servidores++
   }

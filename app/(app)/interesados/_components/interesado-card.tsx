@@ -20,6 +20,7 @@ export const contactoLabels: Record<string, string> = {
 export const INTERESADO_SELECT = `
   id, fecha_inscripcion, notas,
   estado_contacto, medio_contacto, fecha_contacto, notas_seguimiento, pago_link_enviado_en,
+  beca_inscripcion, becado_por,
   persona:personas!persona_id(id, nombre, apellido, apodo, email, telefono, localidad, provincia, pais),
   evento:eventos!evento_id(id, nombre, fecha_inicio, organizacion:organizaciones!organizacion_id(nombre))
 `
@@ -106,6 +107,8 @@ export function InteresadoCard({
             estadoContacto={it.estado_contacto}
             medioContacto={it.medio_contacto}
             notasSeguimiento={it.notas_seguimiento}
+            becaInscripcion={Number(it.beca_inscripcion ?? 0)}
+            becadoPor={it.becado_por ?? null}
             email={it.persona?.email ?? null}
           />
         </div>

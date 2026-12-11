@@ -78,6 +78,9 @@ export default function EditarEventoForm({
     pension: "",
     audiencia: "cerrado",
     requiere_inscripcion: true,
+    beca_inscripcion_total: false,
+    beca_pension_total: false,
+    becado_por: "",
     modalidad: "presencial",
     estado: "borrador",
     descripcion: "",
@@ -96,7 +99,7 @@ export default function EditarEventoForm({
       supabase
         .from("eventos")
         .select(
-          "id, nombre, tipo, fecha_solicitud, fecha_inicio, fecha_fin, organizacion_id, casa_retiro_id, cupo_maximo, precio, pension, audiencia, requiere_inscripcion, modalidad, estado, descripcion, link_pago_mercadopago, ciudad, codigo_postal, diocesis, provincia_evento, pais_evento, flyer_horizontal_url, flyer_cuadrado_url",
+          "id, nombre, tipo, fecha_solicitud, fecha_inicio, fecha_fin, organizacion_id, casa_retiro_id, cupo_maximo, precio, pension, beca_inscripcion_total, beca_pension_total, becado_por, audiencia, requiere_inscripcion, modalidad, estado, descripcion, link_pago_mercadopago, ciudad, codigo_postal, diocesis, provincia_evento, pais_evento, flyer_horizontal_url, flyer_cuadrado_url",
         )
         .eq("id", id)
         .single(),
@@ -142,6 +145,9 @@ export default function EditarEventoForm({
           pension: evento.pension?.toString() ?? "",
           audiencia: evento.audiencia ?? "cerrado",
           requiere_inscripcion: evento.requiere_inscripcion ?? true,
+          beca_inscripcion_total: evento.beca_inscripcion_total ?? false,
+          beca_pension_total: evento.beca_pension_total ?? false,
+          becado_por: evento.becado_por ?? "",
           modalidad: evento.modalidad ?? "presencial",
           estado: evento.estado ?? "borrador",
           descripcion: evento.descripcion ?? "",
@@ -238,7 +244,14 @@ export default function EditarEventoForm({
         cupo_maximo: formData.cupo_maximo
           ? parseInt(formData.cupo_maximo)
           : null,
-        precio: formData.precio ? parseFloat(formData.precio) : null,
+        // "0" es un valor válido (retiro gratuito, card #118); vacío = sin definir.
+        precio: formData.precio !== "" ? parseFloat(formData.precio) : null,
+        beca_inscripcion_total: formData.beca_inscripcion_total,
+        beca_pension_total: formData.beca_pension_total,
+        becado_por:
+          formData.beca_inscripcion_total || formData.beca_pension_total
+            ? formData.becado_por.trim() || null
+            : null,
         pension: formData.pension ? parseFloat(formData.pension) : null,
         descripcion: formData.descripcion || null,
         link_pago_mercadopago: formData.link_pago_mercadopago.trim() || null,
@@ -638,7 +651,38 @@ export default function EditarEventoForm({
             </div>
             <p className="text-xs text-muted-foreground -mt-3">
               La landing pública del retiro solo cobra el precio de inscripción. La pensión se registra y valida desde Pagos.
+              Un valor de inscripción en 0 es un retiro gratuito; vacío, sin definir.
             </p>
+
+            {/* Card #118: beca del retiro entero (la decide el EqT al aprobar) */}
+            <div className="space-y-2 rounded-md border border-border p-4">
+              <p className="text-sm font-medium text-foreground">Beca del retiro</p>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {([
+                  ["beca_inscripcion_total", "Eximir del pago de la inscripción"],
+                  ["beca_pension_total", "Eximir del pago de la pensión"],
+                ] as const).map(([campo, label]) => (
+                  <label key={campo} className="flex items-center gap-2 text-sm text-foreground cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData[campo]}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, [campo]: e.target.checked }))}
+                      className="h-4 w-4 rounded border-border"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+              {(formData.beca_inscripcion_total || formData.beca_pension_total) && (
+                <Input
+                  name="becado_por"
+                  maxLength={200}
+                  placeholder="Becado por (quién paga)"
+                  value={formData.becado_por}
+                  onChange={handleChange}
+                />
+              )}
+            </div>
 
             {/* Audiencia y Modalidad */}
             <div className="grid gap-4 md:grid-cols-2">

@@ -15,6 +15,7 @@ const CAMPOS_EDITABLES = [
   'organizacion_id', 'casa_retiro_id', 'cupo_maximo', 'precio', 'pension',
   'descripcion', 'link_pago_mercadopago', 'ciudad', 'codigo_postal', 'diocesis',
   'provincia_evento', 'pais_evento',
+  'beca_inscripcion_total', 'beca_pension_total', 'becado_por',
 ] as const
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {

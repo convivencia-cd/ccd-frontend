@@ -228,6 +228,8 @@ export type InteresConfirmadoProps = {
    * como confirmación, pero sin botón de pago.
    */
   pagoUrl?: string
+  /** Card #118: no paga inscripción (gratuito o becado); el link solo completa datos. */
+  sinCosto?: boolean
 }
 
 /** Aviso a los centralizadores después del alta de un interesado en su retiro. */
@@ -260,7 +262,7 @@ export const nuevoInteresado = defineTemplate<{
 export const interesConfirmado = defineTemplate<InteresConfirmadoProps>({
   subject: p =>
     p.pagoUrl ? `Confirmamos tu lugar en ${p.evento} — completá tu inscripción` : `Confirmamos tu lugar en ${p.evento}`,
-  preheader: p => (p.pagoUrl ? 'Completá tus datos y aboná la inscripción.' : p.evento),
+  preheader: p => (p.pagoUrl ? (p.sinCosto ? 'Completá tus datos para confirmar tu inscripción.' : 'Completá tus datos y aboná la inscripción.') : p.evento),
   tags: p => ({ categoria: 'interes', estado: p.pagoUrl ? 'con_pago' : 'sin_pago' }),
   blocks: p => {
     const datos = datosEvento({ nombre: p.nombre, evento: p.evento, fechaInicio: p.fechaInicio, fechaFin: p.fechaFin, lugar: p.lugar })
@@ -271,7 +273,9 @@ export const interesConfirmado = defineTemplate<InteresConfirmadoProps>({
     const blocks: EmailBlock[] = [
       block.heading('¡Confirmamos tu lugar!'),
       block.paragraph(
-        p.pagoUrl
+        p.pagoUrl && p.sinCosto
+          ? `¡Hola, ${p.nombre}! Nos alegra muchísimo que quieras participar de ${p.evento}. Tu inscripción no tiene costo: entrá al link de acá abajo y completá tus datos para confirmarla.`
+          : p.pagoUrl
           ? `¡Hola, ${p.nombre}! Nos alegra muchísimo que quieras participar de ${p.evento}. Para completar tu inscripción, entrá al link de acá abajo: vas a poder terminar de cargar tus datos y abonar la inscripción.`
           : `¡Hola, ${p.nombre}! Nos alegra muchísimo que quieras participar de ${p.evento}. Confirmamos tu lugar y un centralizador se va a comunicar con vos con los últimos detalles.`
       ),
@@ -282,7 +286,9 @@ export const interesConfirmado = defineTemplate<InteresConfirmadoProps>({
       blocks.push(block.button('Completar mi inscripción', p.pagoUrl))
       blocks.push(
         block.note(
-          'Tu lugar queda reservado cuando se acredita el pago. Si tenés cualquier dificultad con el link, respondé este correo y te ayudamos.'
+          p.sinCosto
+            ? 'Tu lugar queda reservado cuando completás tus datos. Si tenés cualquier dificultad con el link, respondé este correo y te ayudamos.'
+            : 'Tu lugar queda reservado cuando se acredita el pago. Si tenés cualquier dificultad con el link, respondé este correo y te ayudamos.'
         )
       )
     }

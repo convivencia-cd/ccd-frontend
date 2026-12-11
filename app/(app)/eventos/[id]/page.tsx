@@ -110,6 +110,7 @@ export default async function EventoDetailPage({
       pension, precio,
       requiere_discernimiento_confra, requiere_discernimiento_eqt,
       coordinadores_propuestos, asesor_propuesto, asesor_voluntario, es_apv,
+      beca_inscripcion_total, beca_pension_total, becado_por,
       ciudad, codigo_postal, diocesis, provincia_evento, pais_evento,
       notas_discernimiento, casa_retiro_id,
       coordinador_asignado_id, asesor_asignado_id,
@@ -465,6 +466,8 @@ export default async function EventoDetailPage({
     asesor_voluntario: 'Asesor voluntario', modalidad: 'Modalidad',
     notas: 'Notas', casa_retiro_id: 'Casa de Retiro',
     coordinador_asignado_id: 'Coordinador asignado', asesor_asignado_id: 'Asesor asignado',
+    beca_inscripcion_total: 'Beca del retiro: inscripción', beca_pension_total: 'Beca del retiro: pensión',
+    becado_por: 'Becado por',
     fechas_ejecucion: 'Fechas de ejecución',
     estado: 'Estado',
   }
@@ -926,6 +929,12 @@ export default async function EventoDetailPage({
               </div>
             </div>
             <Field label="Modalidad" value={evento.modalidad} />
+            {(evento.beca_inscripcion_total || evento.beca_pension_total) && (
+              <Field
+                label="Beca del retiro"
+                value={`${[evento.beca_inscripcion_total && 'Inscripción', evento.beca_pension_total && 'Pensión'].filter(Boolean).join(' y ')}${evento.becado_por ? ` · por ${evento.becado_por}` : ''}`}
+              />
+            )}
             {esRetiroCorto(evento.tipo) && (
               <>
                 <Field
@@ -1269,6 +1278,9 @@ export default async function EventoDetailPage({
                 casa_retiro_id: (evento as Record<string, unknown>).casa_retiro_id as string | null,
                 coordinador_asignado_id: (evento as Record<string, unknown>).coordinador_asignado_id as string | null,
                 asesor_asignado_id: (evento as Record<string, unknown>).asesor_asignado_id as string | null,
+                beca_inscripcion_total: evento.beca_inscripcion_total ?? false,
+                beca_pension_total: evento.beca_pension_total ?? false,
+                becado_por: evento.becado_por ?? null,
               }}
               fechasEjecucion={(fechasEjecucion ?? []) as { id: string; fecha_inicio: string; fecha_fin: string }[]}
               casasRetiro={(casasRetiro ?? []) as { id: string; nombre: string; ciudad?: string | null; provincia?: string | null }[]}

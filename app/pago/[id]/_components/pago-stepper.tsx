@@ -120,6 +120,9 @@ export function PagoStepper({
   const [error, setError] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [comprobanteEnviado, setComprobanteEnviado] = useState(false)
+  // Card #118: con saldo 0 (gratuito o becado) los datos alcanzan para quedar inscripto.
+  const sinPago = evento.monto === 0
+  const [inscriptoSinPago, setInscriptoSinPago] = useState(false)
 
   const montoLabel = evento.monto != null ? `$${evento.monto.toLocaleString('es-AR')}` : null
   const hayMedioDePago = mpDisponible || !!datosPago
@@ -182,6 +185,18 @@ export function PagoStepper({
     }
   }
 
+  if (inscriptoSinPago) {
+    return (
+      <div className="rounded-xl border border-green-200 bg-green-50 p-6 text-center">
+        <CheckCircle2 className="mx-auto h-12 w-12 text-green-600" />
+        <h1 className="mt-4 text-xl font-bold text-foreground">¡Quedaste inscripto!</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Tu inscripción a <strong>{evento.nombre}</strong> no requiere pago. ¡Te esperamos!
+        </p>
+      </div>
+    )
+  }
+
   if (comprobanteEnviado) {
     return (
       <div className="rounded-xl border border-green-200 bg-green-50 p-6 text-center">
@@ -216,7 +231,7 @@ export function PagoStepper({
           tiposRealizables={tiposRealizables}
           eventosRealizados={eventosRealizados}
           diocesis={diocesis}
-          onGuardado={() => setPaso(2)}
+          onGuardado={() => (sinPago ? setInscriptoSinPago(true) : setPaso(2))}
         />
       ) : (
         <div className="space-y-4">
