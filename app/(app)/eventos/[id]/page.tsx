@@ -1260,6 +1260,7 @@ export default async function EventoDetailPage({
           <div>
             <DiscernimientoPanel
               eventoId={id}
+              tipo={evento.tipo}
               niveles={discNiveles}
               evento={{
                 nombre: evento.nombre,
@@ -1335,6 +1336,7 @@ export default async function EventoDetailPage({
           <div>
             <AprobacionFinalPanel
               eventoId={id}
+              tipo={evento.tipo}
               inicial={{
                 casa_retiro_id: (evento as Record<string, unknown>).casa_retiro_id as string | null,
                 coordinador_asignado_id: (evento as Record<string, unknown>).coordinador_asignado_id as string | null,

@@ -36,6 +36,28 @@ export const FILTRO_VISIBLE_PUBLICO =
   'tipo.is.null,tipo.neq.retiro,audiencia.is.null,audiencia.neq.cerrado'
 
 /** Solo un retiro corto interno puede prescindir de la inscripción. */
+/**
+ * Un retiro corto no puede salir aprobado del discernimiento del Equipo Timón
+ * ni publicarse en la aprobación final (card #132) sin coordinador y asesor
+ * asignados: si falta cualquiera de los dos, no avanza. Rechazar, suspender o
+ * devolver sí se puede. Devuelve lo que falta, vacío si está todo.
+ */
+export function faltantesAprobacionEqt(ev: {
+  tipo: string | null | undefined
+  coordinador_asignado_id?: unknown
+  asesor_asignado_id?: unknown
+}): string[] {
+  if (!esRetiroCorto(ev.tipo)) return []
+  const falta = (v: unknown) => v == null || (typeof v === 'string' && v.trim() === '')
+  return [
+    ...(falta(ev.coordinador_asignado_id) ? ['coordinador'] : []),
+    ...(falta(ev.asesor_asignado_id) ? ['asesor'] : []),
+  ]
+}
+
+export const mensajeFaltantesAprobacionEqt = (faltan: string[], verbo: 'aprobar' | 'publicar' = 'aprobar') =>
+  `Para ${verbo} un retiro corto hay que asignar ${faltan.join(' y ')}.`
+
 export const requiereInscripcionEfectivo = (
   tipo: string | null | undefined,
   audiencia: unknown,

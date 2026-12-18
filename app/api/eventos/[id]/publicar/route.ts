@@ -2,6 +2,7 @@ import { actualizarEstadoEvento } from '@/lib/eventos/actualizar-estado'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getUserContext, canPerform } from '@/lib/auth/context'
+import { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } from '@/lib/eventos/retiro-corto'
 
 export async function POST(
   request: Request,
@@ -18,7 +19,7 @@ export async function POST(
 
   const { data: evento, error: eventoError } = await supabase
     .from('eventos')
-    .select('id, estado, organizacion_id')
+    .select('id, estado, organizacion_id, tipo, coordinador_asignado_id, asesor_asignado_id')
     .eq('id', id)
     .single()
 
@@ -38,6 +39,12 @@ export async function POST(
       { error: 'No tenés permiso para publicar este retiro' },
       { status: 403 }
     )
+  }
+
+  // Card #132: un retiro corto no se publica sin coordinador y asesor.
+  const faltan = faltantesAprobacionEqt(evento)
+  if (faltan.length > 0) {
+    return NextResponse.json({ error: mensajeFaltantesAprobacionEqt(faltan, 'publicar') }, { status: 422 })
   }
 
   const today = new Date().toISOString().split('T')[0]

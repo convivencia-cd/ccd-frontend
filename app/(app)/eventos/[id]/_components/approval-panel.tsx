@@ -1,5 +1,6 @@
 'use client'
 
+import { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } from '@/lib/eventos/retiro-corto'
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -65,6 +66,8 @@ type Props = {
   coordinadoresRol: Persona[]
   asesoresRol: Persona[]
   serviciosBusqueda: Persona[]
+  /** Categoría del evento: los retiros cortos exigen asignados para aprobar. */
+  tipo?: string | null
 }
 
 const estadoDiscLabel: Record<string, string> = {
@@ -91,7 +94,9 @@ function NivelDiscernimiento({
   coordinadoresRol,
   asesoresRol,
   serviciosBusqueda,
+  tipo,
 }: DiscernimientoNivel & {
+  tipo?: string | null
   eventoId: string
   evento: EventoCamposEditables
   fechasEjecucion: FechaEjecucion[]
@@ -173,9 +178,23 @@ function NivelDiscernimiento({
     [casasRetiro]
   )
 
+  // Card #118: el EqT no aprueba un retiro corto sin coordinador y asesor.
+  const faltanAsignados = nivel === 'eqt'
+    ? faltantesAprobacionEqt({
+        tipo,
+        coordinador_asignado_id: currentVal('coordinador_asignado_id'),
+        asesor_asignado_id: currentVal('asesor_asignado_id'),
+      })
+    : []
+  const bloqueaAprobar = faltanAsignados.length > 0 && resultado !== '' && resultado !== 'rechazado'
+
   const pedirComunicar = () => {
     if (!resultado) {
       setError('Seleccioná un estado de discernimiento')
+      return
+    }
+    if (bloqueaAprobar) {
+      setError(mensajeFaltantesAprobacionEqt(faltanAsignados))
       return
     }
     if (resultado === 'rechazado' && !notas.trim()) {
@@ -624,6 +643,11 @@ function NivelDiscernimiento({
               <option value="aprobado_con_modificaciones">Aprobado con modificaciones</option>
               <option value="rechazado">Rechazado</option>
             </select>
+            {faltanAsignados.length > 0 && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                {mensajeFaltantesAprobacionEqt(faltanAsignados)} Sin eso solo se puede rechazar.
+              </p>
+            )}
           </div>
 
           {/* Notas aclaratorias */}
@@ -641,7 +665,7 @@ function NivelDiscernimiento({
 
           <Button
             size="sm"
-            disabled={loading || !resultado}
+            disabled={loading || !resultado || bloqueaAprobar}
             onClick={pedirComunicar}
             className="w-full"
           >
@@ -671,7 +695,7 @@ function NivelDiscernimiento({
   )
 }
 
-export default function DiscernimientoPanel({ eventoId, niveles, evento, fechasEjecucion, casasRetiro, personas, coordinadoresRol, asesoresRol, serviciosBusqueda }: Props) {
+export default function DiscernimientoPanel({ eventoId, niveles, evento, fechasEjecucion, casasRetiro, personas, coordinadoresRol, asesoresRol, serviciosBusqueda, tipo }: Props) {
   return (
     <div className="rounded-lg border border-border bg-card p-6 space-y-6">
       <h3 className="text-sm font-bold uppercase tracking-widest text-foreground border-b border-border pb-3">
@@ -689,6 +713,7 @@ export default function DiscernimientoPanel({ eventoId, niveles, evento, fechasE
             coordinadoresRol={coordinadoresRol}
             asesoresRol={asesoresRol}
             serviciosBusqueda={serviciosBusqueda}
+            tipo={tipo}
             {...n}
           />
           {i < niveles.length - 1 && <div className="border-t border-border mt-6" />}

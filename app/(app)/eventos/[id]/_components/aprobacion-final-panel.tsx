@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import { apellidoNombreConApodo } from '@/lib/personas/nombre'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } from '@/lib/eventos/retiro-corto'
 
 type Centralizador = {
   personaId: string
@@ -50,6 +51,8 @@ const CONFIRMACIONES: Record<
 
 type Props = {
   eventoId: string
+  /** Categoría del evento: un retiro corto no se publica sin coordinador y asesor (card #132). */
+  tipo?: string | null
   inicial: {
     casa_retiro_id: string | null
     coordinador_asignado_id: string | null
@@ -78,7 +81,7 @@ function toStr(v: string | null | undefined): string {
   return v ?? ''
 }
 
-export default function AprobacionFinalPanel({ eventoId, inicial, casasRetiro, personas, coordinadores }: Props) {
+export default function AprobacionFinalPanel({ eventoId, tipo, inicial, casasRetiro, personas, coordinadores }: Props) {
   const router = useRouter()
 
   const [casaRetiroId, setCasaRetiroId] = useState(toStr(inicial.casa_retiro_id))
@@ -160,8 +163,18 @@ export default function AprobacionFinalPanel({ eventoId, inicial, casasRetiro, p
     }
   }
 
+  const faltanParaPublicar = faltantesAprobacionEqt({
+    tipo,
+    coordinador_asignado_id: coordinadorId,
+    asesor_asignado_id: asesorId,
+  })
+
   function pedirAccion(accion: Accion) {
     setError('')
+    if (accion === 'publicar' && faltanParaPublicar.length > 0) {
+      setError(mensajeFaltantesAprobacionEqt(faltanParaPublicar, 'publicar'))
+      return
+    }
     // El motivo viaja en las notas y es lo único que ve quien tiene que
     // corregir, así que no tiene sentido devolver sin explicar qué está mal.
     if (accion === 'devolver' && !notas.trim()) {
@@ -312,6 +325,12 @@ export default function AprobacionFinalPanel({ eventoId, inicial, casasRetiro, p
         />
       </div>
 
+      {faltanParaPublicar.length > 0 && (
+        <p className="text-xs text-amber-700 dark:text-amber-400">
+          {mensajeFaltantesAprobacionEqt(faltanParaPublicar, 'publicar')}
+        </p>
+      )}
+
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       <div className="flex gap-2">
@@ -326,7 +345,7 @@ export default function AprobacionFinalPanel({ eventoId, inicial, casasRetiro, p
         </Button>
         <Button
           size="sm"
-          disabled={loading !== null}
+          disabled={loading !== null || faltanParaPublicar.length > 0}
           onClick={() => pedirAccion('publicar')}
           className="flex-1 bg-green-600 hover:bg-green-700 text-white"
         >

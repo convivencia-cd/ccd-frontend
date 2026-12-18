@@ -49,3 +49,15 @@ test('solo cecistas: retiro corto cerrado; el resto es público', () => {
     assert.equal(r.esSoloCecistas(ev), false, JSON.stringify(ev))
   }
 })
+
+test('retiro corto: el EqT no aprueba sin coordinador y asesor asignados', () => {
+  const { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } = r
+  assert.deepEqual(faltantesAprobacionEqt({ tipo: 'retiro' }), ['coordinador', 'asesor'])
+  assert.deepEqual(faltantesAprobacionEqt({ tipo: 'retiro', coordinador_asignado_id: 'c', asesor_asignado_id: '' }), ['asesor'])
+  assert.deepEqual(faltantesAprobacionEqt({ tipo: 'retiro', coordinador_asignado_id: 'c', asesor_asignado_id: 'a' }), [])
+  // Convivencias y talleres no cambian.
+  assert.deepEqual(faltantesAprobacionEqt({ tipo: 'convivencia' }), [])
+  assert.deepEqual(faltantesAprobacionEqt({ tipo: 'taller' }), [])
+  assert.equal(mensajeFaltantesAprobacionEqt(['coordinador', 'asesor']), 'Para aprobar un retiro corto hay que asignar coordinador y asesor.')
+  assert.equal(mensajeFaltantesAprobacionEqt(['asesor'], 'publicar'), 'Para publicar un retiro corto hay que asignar asesor.')
+})

@@ -7,6 +7,7 @@ import { camposFaltantesSolicitud, mensajeFaltantesSolicitud } from '@/lib/event
 import { avisarEquipo, coordinadorYAsesorDe } from '@/lib/eventos/avisos-equipo'
 import { getPublicOrigin } from '@/lib/http'
 import { textoBecadoPor } from '@/lib/eventos/saldo'
+import { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } from '@/lib/eventos/retiro-corto'
 
 type ResultadoDiscernimiento =
   | 'aprobado_sin_modificaciones'
@@ -218,6 +219,14 @@ export async function POST(
     const faltantes = camposFaltantesSolicitud({ ...evento, ...fieldUpdates })
     if (faltantes.length > 0) {
       return NextResponse.json({ error: mensajeFaltantesSolicitud(faltantes) }, { status: 422 })
+    }
+    // Retiros cortos: el EqT no aprueba sin coordinador y asesor asignados
+    // (cuentan los que asigne en esta misma aprobación).
+    if (nivel === 'eqt') {
+      const faltanAsignados = faltantesAprobacionEqt({ ...evento, ...fieldUpdates })
+      if (faltanAsignados.length > 0) {
+        return NextResponse.json({ error: mensajeFaltantesAprobacionEqt(faltanAsignados) }, { status: 422 })
+      }
     }
   }
 
