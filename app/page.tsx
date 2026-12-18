@@ -94,6 +94,7 @@ export default async function LandingPage({
     { data: { user } },
     { data: eventos },
     { data: eventosAnteriores },
+    { data: eventosEnCurso },
     { data: panelEventosData },
     { data: confraternidadesData },
     { data: fraternidadesData },
@@ -111,10 +112,18 @@ export default async function LandingPage({
     supabase
       .from("eventos")
       .select(eventosSelect)
-      .or(`estado.eq.finalizado,and(estado.eq.publicado,fecha_fin.lt.${today})`)
+      // Card #144: un "en curso" ya terminado también es anterior (hasta que lo cierren).
+      .or(`estado.in.(finalizado,cerrado),and(estado.in.(publicado,en_curso),fecha_fin.lt.${today})`)
       .or(FILTRO_VISIBLE_PUBLICO)
       .order("fecha_inicio", { ascending: false })
       .limit(12),
+    supabase
+      .from("eventos")
+      .select(eventosSelect)
+      .eq("estado", "en_curso")
+      .or(FILTRO_VISIBLE_PUBLICO)
+      .gte("fecha_fin", today)
+      .order("fecha_inicio", { ascending: true }),
     panelQuery,
     supabase
       .from("organizaciones")
@@ -264,6 +273,21 @@ export default async function LandingPage({
           )}
         </div>
       </section>
+
+      {/* Card #144: en curso, después de los publicados y antes de los anteriores */}
+      {eventosEnCurso && eventosEnCurso.length > 0 && (
+        <section className="bg-white px-4 pb-20 pt-10">
+          <div className="mx-auto max-w-6xl">
+            <h2 className="mb-2 text-2xl font-bold text-foreground text-center">
+              Retiros en curso
+            </h2>
+            <p className="mb-8 text-center text-muted-foreground">
+              Ya comenzaron: las inscripciones están cerradas.
+            </p>
+            <EventosPublicosGrid eventos={eventosEnCurso} />
+          </div>
+        </section>
+      )}
 
       {/* Past Events */}
       {eventosAnteriores && eventosAnteriores.length > 0 && (

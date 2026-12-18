@@ -209,6 +209,8 @@ function route(name, db, sent, ctx = { is_admin: true, persona_id: 'actor' }) {
     '@/lib/eventos/solicitud-requeridos': { camposFaltantesSolicitud: () => [] },
     '@/lib/eventos/cierre': { canCerrarConvivencia: () => true, MIN_FOTOS_CIERRE: 3, esCentralizadorDeEvento: () => false },
     '@/lib/eventos/fotos-cierre': { contarFotosCierre: async () => 3 },
+    // Módulo real sin dependencias: la regla de coordinador y asesor de los retiros cortos.
+    '@/lib/eventos/retiro-corto': load('lib/eventos/retiro-corto.ts'),
   })
 }
 for (const [name, before, after, body] of flows) {

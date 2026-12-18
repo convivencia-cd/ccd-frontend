@@ -41,7 +41,8 @@ export async function RetirosCecistas({ ctx }: { ctx: UserContext }) {
     .select(
       'id, nombre, estado, fecha_inicio, fecha_fin, ciudad, provincia_evento, flyer_cuadrado_url, requiere_inscripcion, casa_retiro:casas_retiro!casa_retiro_id(nombre)',
     )
-    .eq('estado', 'publicado')
+    // Card #144: en curso sigue visible el día del retiro (p. ej. para ir sin inscripción).
+    .in('estado', ['publicado', 'en_curso'])
     .eq('tipo', 'retiro')
     .eq('audiencia', 'cerrado')
     .gte('fecha_fin', hoy)

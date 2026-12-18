@@ -36,7 +36,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const ESTADO_CERRADO_INFO: Record<string, { titulo: string; mensaje: string }> = {
   en_curso: {
-    titulo: 'Convivencia en curso',
+    titulo: 'Retiro en curso',
     mensaje: 'Este retiro ya comenzó y las inscripciones están cerradas.',
   },
   finalizado: {
