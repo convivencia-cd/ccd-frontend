@@ -167,7 +167,7 @@ export default function NewPersonaPage() {
       if (crearAcceso && passwordInicial !== confirmarPassword)
         throw new Error("Las contraseñas no coinciden")
       if (incluirAsignacion && !asignacion.ministerio_id)
-        throw new Error("Seleccioná un ministerio para la asignación")
+        throw new Error("Seleccioná un rol para la asignación")
 
       let documentoUrlModo: string | null = null
       if (formData.modo_inicial && modoAdjunto) {

@@ -17,7 +17,6 @@ import {
 } from "@/lib/eventos/solicitud-requeridos"
 import {
   AUDIENCIA_RETIRO_LABEL,
-  MAX_NOMBRE_RETIRO,
   audienciaSugerida,
   esRetiroCorto,
   normalizarSolicitudRetiro,
@@ -109,7 +108,7 @@ export default function NuevoEventoForm({
     }))
   }
 
-  // null = se usa el nombre sugerido.
+  // Card #145: nombre reducido propio (retiros cortos y talleres). null = el del tipo.
   const [nombrePropio, setNombrePropio] = useState<string | null>(null)
 
   const [formData, setFormData] = useState({
@@ -131,14 +130,19 @@ export default function NuevoEventoForm({
     notas: "",
   })
 
-  const nombreSugerido =
-    tipoSeleccionado && confraternidadSeleccionada && formData.fecha_inicio
-      ? `${tipoSeleccionado.nombre} - ${confraternidadSeleccionada.nombre} - ${formatDateAR(formData.fecha_inicio)}`
-      : ""
-
   const nombreEditable = permiteNombrePropio(categoria)
   const esRetiro = esRetiroCorto(categoria)
-  const nombreEvento = nombreEditable ? (nombrePropio ?? nombreSugerido) : nombreSugerido
+
+  // Card #145: en retiros cortos y talleres solo se edita el nombre reducido
+  // (sugerido: el del tipo). El nombre completo se arma siempre igual que en
+  // las convivencias: nombre reducido - confraternidad - fecha de inicio.
+  const nombreReducido = nombreEditable
+    ? (nombrePropio ?? tipoSeleccionado?.nombre ?? "")
+    : (tipoSeleccionado?.nombre ?? "")
+  const nombreEvento =
+    nombreReducido.trim() && confraternidadSeleccionada && formData.fecha_inicio
+      ? `${nombreReducido.trim()} - ${confraternidadSeleccionada.nombre} - ${formatDateAR(formData.fecha_inicio)}`
+      : ""
 
   const fraternidadesFiltradas = confraternidadId
     ? fraternidades.filter((f) => f.parent_id === confraternidadId)
@@ -390,37 +394,39 @@ export default function NuevoEventoForm({
               </div>
             )}
 
-            {/* Nombre del evento (calculado automáticamente) */}
+            {/* Card #145: nombre reducido editable (retiros cortos y talleres) */}
+            {nombreEditable && tipoSeleccionado && (
+              <div className="space-y-1">
+                <Label htmlFor="nombre_reducido">
+                  Nombre {categoria === "taller" ? "del taller" : "del retiro"} *
+                </Label>
+                <Input
+                  id="nombre_reducido"
+                  value={nombreReducido}
+                  maxLength={80}
+                  onChange={(e) => setNombrePropio(e.target.value)}
+                  required
+                />
+                <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                  <span>Te sugerimos el nombre del tipo, pero podés cambiarlo.</span>
+                  {nombrePropio !== null && nombrePropio !== tipoSeleccionado.nombre && (
+                    <button
+                      type="button"
+                      className="text-primary hover:underline"
+                      onClick={() => setNombrePropio(null)}
+                    >
+                      Usar el sugerido
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Nombre completo (calculado automáticamente, igual que en convivencias) */}
             <div className="space-y-1">
-              <Label htmlFor={nombreEditable ? "nombre_evento" : undefined}>
-                Nombre del retiro{nombreEditable ? " *" : ""}
-              </Label>
-              {nombreEditable ? (
-                <>
-                  <Input
-                    id="nombre_evento"
-                    value={nombreEvento}
-                    maxLength={MAX_NOMBRE_RETIRO}
-                    onChange={(e) => setNombrePropio(e.target.value)}
-                    required
-                  />
-                  <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>Te sugerimos un nombre, pero podés cambiarlo.</span>
-                    {nombrePropio !== null && nombreSugerido && nombrePropio !== nombreSugerido && (
-                      <button
-                        type="button"
-                        className="text-primary hover:underline"
-                        onClick={() => setNombrePropio(null)}
-                      >
-                        Usar el sugerido
-                      </button>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className={readonlyClass}>{nombreEvento || "—"}</div>
-              )}
-              {!nombreEvento && nombrePropio === null && (
+              <Label>{nombreEditable ? "Nombre completo" : "Nombre del retiro"}</Label>
+              <div className={readonlyClass}>{nombreEvento || "—"}</div>
+              {!nombreEvento && (
                 <p className="text-xs text-muted-foreground">
                   Se genera al seleccionar la confraternidad, el tipo de retiro y la fecha de inicio.
                 </p>

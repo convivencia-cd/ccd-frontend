@@ -1271,8 +1271,8 @@ export function EditPersonaForm({
       {/* Section C: Ministry assignments (incluye ministerios de sistema = acceso al sistema) */}
       <Card className="border-border">
         <CardHeader>
-          <CardTitle className="text-foreground">Ministerios y Organización</CardTitle>
-          <CardDescription>Asignaciones institucionales activas e históricas. Los ministerios de tipo "Acceso al Sistema" también controlan los permisos técnicos.</CardDescription>
+          <CardTitle className="text-foreground">Roles y Organización</CardTitle>
+          <CardDescription>Asignaciones institucionales activas e históricas. Los roles de tipo "Acceso al Sistema" también controlan los permisos técnicos.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {asigError && (
@@ -1323,16 +1323,16 @@ export function EditPersonaForm({
             <p className="text-sm font-medium text-foreground">Nueva Asignación</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="ministerio_id">Ministerio *</Label>
+                <Label htmlFor="ministerio_id">Rol *</Label>
                 <Combobox
                   id="ministerio_id"
                   value={newAsig.ministerio_id}
                   onSelect={val => setNewAsig(prev => ({ ...prev, ministerio_id: val }))}
                   disabled={asigLoading}
                   options={ministerios.map(m => ({ label: `${m.nombre} — ${tipoMinisterioLabel[m.tipo] ?? m.tipo}`, value: m.id }))}
-                  placeholder="Seleccionar ministerio..."
-                  searchPlaceholder="Buscar ministerio..."
-                  emptyText="No se encontraron ministerios."
+                  placeholder="Seleccionar rol..."
+                  searchPlaceholder="Buscar rol..."
+                  emptyText="No se encontraron roles."
                 />
               </div>
               <div className="space-y-2">
@@ -1418,7 +1418,7 @@ export function EditPersonaForm({
                 <table className="w-full text-sm">
                   <thead className="bg-muted">
                     <tr>
-                      <th className="px-4 py-2 text-left font-medium text-muted-foreground">Ministerio</th>
+                      <th className="px-4 py-2 text-left font-medium text-muted-foreground">Rol</th>
                       <th className="px-4 py-2 text-left font-medium text-muted-foreground">Organización</th>
                       <th className="px-4 py-2 text-left font-medium text-muted-foreground">Desde</th>
                       <th className="px-4 py-2 text-left font-medium text-muted-foreground">Hasta</th>
