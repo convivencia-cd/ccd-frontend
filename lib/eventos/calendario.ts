@@ -1,6 +1,7 @@
 import type { createClient } from '@/lib/supabase/server'
 import { canPerform, type UserContext } from '@/lib/auth/context'
 import { ROLES_EVENTO_LABEL } from '@/lib/eventos/equipo'
+import { hrefDesdeCalendario } from '@/lib/eventos/pagina-publica'
 import { nombreLegible } from '@/lib/personas/eventos-realizados'
 import type { CalendarioEvento, RolCalendario } from './calendario-shared'
 
@@ -48,7 +49,7 @@ const ESTADO_PARTICIPACION_LABEL: Record<string, string> = {
 const ORDEN_ROL = ['coordinador', 'asesor', 'centralizador', 'servidor', 'musica', 'equipo_auxiliar', 'convivente', 'solicitante']
 
 const SELECT_EVENTO = `
-  id, nombre, tipo, estado, fecha_inicio, fecha_fin, ciudad, provincia_evento,
+  id, nombre, tipo, estado, audiencia, fecha_inicio, fecha_fin, ciudad, provincia_evento,
   organizacion_id, fraternidad_id, solicitado_por,
   coordinador_asignado_id, asesor_asignado_id,
   centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id,
@@ -64,6 +65,7 @@ type EventoRow = {
   nombre: string
   tipo: string
   estado: string
+  audiencia: string | null
   fecha_inicio: string | null
   fecha_fin: string | null
   ciudad: string | null
@@ -276,10 +278,6 @@ export async function cargarEventosCalendario(
       ? [ev.coordinador_asignado.nombre, ev.coordinador_asignado.apellido].filter(Boolean).join(' ') || null
       : null
 
-    // Las cuentas de Participante no entran a /eventos/[id]: van a la página
-    // pública del evento, que solo existe mientras está publicado.
-    const href = ctx.es_interno ? `/eventos/${ev.id}` : ev.estado === 'publicado' ? `/e/${ev.id}` : null
-
     return {
       id: ev.id,
       nombre: ev.nombre,
@@ -298,7 +296,7 @@ export async function cargarEventosCalendario(
       coordinador: ctx.es_interno && ESTADOS_ASIGNACION_CONFIRMADA.includes(ev.estado) ? coord : null,
       misRoles,
       enTramite: ESTADOS_EN_TRAMITE.includes(ev.estado),
-      href,
+      href: hrefDesdeCalendario(ev, ctx.es_interno),
     }
   })
 

@@ -6,6 +6,7 @@ import { ArrowLeft, CalendarDays, MapPin, Users, Phone, Mail, Building2, BookOpe
 import { Badge } from '@/components/ui/badge'
 import { InteresModalWrapper } from '@/components/landing/InteresModalWrapper'
 import { motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
+import { ESTADOS_VISIBLES_PUBLICO } from '@/lib/eventos/pagina-publica'
 import { getUserContext } from '@/lib/auth/context'
 import { AUDIENCIA_RETIRO_LABEL, esRetiroCorto, esSoloCecistas } from '@/lib/eventos/retiro-corto'
 
@@ -24,11 +25,6 @@ const MODALIDAD_LABELS: Record<string, string> = {
   virtual: 'Virtual',
   bimodal: 'Bimodal',
 }
-
-// Estados en los que el evento ya tuvo existencia pública (se publicó en algún
-// momento) y por lo tanto su link /e/[id] debe seguir resolviendo — con las
-// inscripciones cerradas — en vez de devolver 404.
-const ESTADOS_VISIBLES_PUBLICO = ['publicado', 'en_curso', 'finalizado', 'cerrado', 'suspendido']
 
 // external_reference llega por la URL: si no tiene forma de UUID, la consulta
 // contra una columna uuid falla. Se valida antes de usarlo.
