@@ -34,9 +34,10 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // getClaims valida la firma del JWT localmente (claves ES256) y renueva la sesión
+  // si venció; getUser haría un viaje a Supabase Auth en cada navegación.
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims.sub
 
   // Protect all app routes (everything except /auth/* and its APIs, the public
   // event landing page, the payment stepper that interesados reach by email,
@@ -49,13 +50,13 @@ export async function updateSession(request: NextRequest) {
     request.nextUrl.pathname.startsWith('/api/auth/') ||
     request.nextUrl.pathname === '/'
 
-  if (!user && !isPublicRoute) {
+  if (!userId && !isPublicRoute) {
     const url = request.nextUrl.clone()
     url.pathname = '/auth/login'
     return NextResponse.redirect(url)
   }
 
-  if (user && !isPublicRoute) {
+  if (userId && !isPublicRoute) {
     // Una sola llamada para las dos reglas de abajo (función de la 083).
     const { data: acceso, error: accesoError } = await supabase
       .rpc('mi_estado_acceso')
@@ -69,7 +70,7 @@ export async function updateSession(request: NextRequest) {
       const { data: persona } = await supabase
         .from('personas')
         .select('debe_cambiar_password')
-        .eq('auth_user_id', user.id)
+        .eq('auth_user_id', userId)
         .maybeSingle()
       debeCambiarPassword = persona?.debe_cambiar_password ?? false
     }

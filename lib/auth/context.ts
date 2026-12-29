@@ -61,17 +61,17 @@ export type UserContext = {
 export const getUserContext = cache(async (): Promise<UserContext | null> => {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  // Verificación local del JWT, sin viaje a Supabase Auth (ver lib/supabase/proxy.ts).
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims.sub
 
-  if (!user) return null
+  if (!userId) return null
 
   // Obtener perfil del usuario (necesario para buscar roles por persona_id)
   const { data: perfil } = await supabase
     .from('perfiles_usuario')
     .select('persona_id')
-    .eq('id', user.id)
+    .eq('id', userId)
     .single()
 
   const hoy = new Date().toISOString().split('T')[0]
@@ -85,9 +85,9 @@ export const getUserContext = cache(async (): Promise<UserContext | null> => {
     .or(`fecha_fin.is.null,fecha_fin.gt.${hoy}`)
 
   if (perfil?.persona_id) {
-    rolesQuery = rolesQuery.or(`usuario_id.eq.${user.id},persona_id.eq.${perfil.persona_id}`)
+    rolesQuery = rolesQuery.or(`usuario_id.eq.${userId},persona_id.eq.${perfil.persona_id}`)
   } else {
-    rolesQuery = rolesQuery.eq('usuario_id', user.id)
+    rolesQuery = rolesQuery.eq('usuario_id', userId)
   }
 
   // Roles técnicos y ministerios dependen del perfil, pero no entre sí.
@@ -202,7 +202,7 @@ export const getUserContext = cache(async (): Promise<UserContext | null> => {
   )
 
   return {
-    auth_user_id: user.id,
+    auth_user_id: userId,
     persona_id,
     roles: userRoles,
     org_ids: merged_org_ids,
