@@ -39,6 +39,7 @@ import { Suspense } from "react"
 import { PanelParticipante } from "./_components/panel-participante"
 import { RetirosCecistas } from "./_components/retiros-cecistas"
 import { CalendarioInicio, CalendarioInicioSkeleton } from "./_components/calendario-inicio"
+import { MisRetiros, MisRetirosSkeleton } from "./_components/mis-retiros"
 
 const ROLE_LABELS: Record<string, string> = {
   admin_general: "Administrador General",
@@ -830,6 +831,11 @@ export default async function DashboardPage() {
       {/* Calendario de Retiros: todos los eventos visibles + mi rol en cada uno */}
       <Suspense fallback={<CalendarioInicioSkeleton />}>
         <CalendarioInicio ctx={ctx} />
+      </Suspense>
+
+      {/* Mis retiros: en los que estoy inscripto, filtrables por estado */}
+      <Suspense fallback={<MisRetirosSkeleton />}>
+        <MisRetiros ctx={ctx} />
       </Suspense>
 
       {/* Eventos donde soy Coordinador o Asesor */}

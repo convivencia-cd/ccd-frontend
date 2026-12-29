@@ -7,19 +7,13 @@ import { createClient } from '@/lib/supabase/server'
 import { cargarMiPerfil } from '@/lib/personas/mi-perfil-server'
 import { formatDateAR } from '@/lib/utils'
 import { CalendarioInicio, CalendarioInicioSkeleton } from './calendario-inicio'
+import { MisRetiros, MisRetirosSkeleton } from './mis-retiros'
 
 // Panel de inicio de la cuenta de Participante (convivente no cecista, card #92).
 // Cada bloque depende de un permiso de catálogo que ya existe:
 //   - Retiros publicados → view.eventos_publicados
-//   - Mi perfil y Mis retiros → perfil.view_propio
-
-const ESTADO_LABEL: Record<string, string> = {
-  interesado: 'Interesado',
-  inscripto: 'Inscripto',
-  en_curso: 'Convivente',
-  completado: 'Completado',
-  lista_espera: 'Lista de espera',
-}
+//   - Mi perfil → perfil.view_propio
+// El calendario y Mis retiros los ven todos.
 
 const tipoLabel: Record<string, string> = {
   convivencia: 'Convivencia',
@@ -61,7 +55,6 @@ export async function PanelParticipante({ ctx }: { ctx: UserContext }) {
   ])
 
   const nombre = (persona as { nombre: string | null } | null)?.nombre?.trim()
-  const retiros = perfil?.retiros ?? []
 
   return (
     <div className="max-w-5xl space-y-6">
@@ -160,36 +153,10 @@ export async function PanelParticipante({ ctx }: { ctx: UserContext }) {
         </Card>
       )}
 
-      {verPerfil && (
-        <Card className="border-border bg-card">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-foreground">
-              <Calendar className="h-5 w-5 text-primary" />
-              Mis retiros
-            </CardTitle>
-            <CardDescription>Retiros en los que te anotaste o participaste.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {retiros.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted-foreground">Todavía no hay retiros.</p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {retiros.map(r => (
-                  <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground">{r.nombre}</p>
-                      {r.fecha_inicio && <p className="text-xs text-muted-foreground">{formatDateAR(r.fecha_inicio)}</p>}
-                    </div>
-                    <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                      {ESTADO_LABEL[r.estado] ?? r.estado}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      )}
+      {/* Incluye los retiros donde solo registró interés: esta cuenta no tiene otro listado en el inicio. */}
+      <Suspense fallback={<MisRetirosSkeleton />}>
+        <MisRetiros ctx={ctx} incluirInteresados />
+      </Suspense>
 
       {!verPublicados && !verPerfil && (
         <p className="text-sm text-muted-foreground">Por ahora no hay nada para mostrar en tu cuenta.</p>
