@@ -259,7 +259,7 @@ export const nuevoInteresado = defineTemplate<{
  */
 export const interesConfirmado = defineTemplate<InteresConfirmadoProps>({
   subject: p =>
-    p.pagoUrl ? `Confirmamos tu lugar en ${p.evento} — completá tu inscripción` : `Confirmamos tu lugar en ${p.evento}`,
+    p.pagoUrl ? `Estás a un paso de inscribirte a ${p.evento} - Completá tu inscripción` : `Confirmamos tu lugar en ${p.evento}`,
   preheader: p => (p.pagoUrl ? 'Completá tus datos y aboná la inscripción.' : p.evento),
   tags: p => ({ categoria: 'interes', estado: p.pagoUrl ? 'con_pago' : 'sin_pago' }),
   blocks: p => {
@@ -269,7 +269,7 @@ export const interesConfirmado = defineTemplate<InteresConfirmadoProps>({
     }
 
     const blocks: EmailBlock[] = [
-      block.heading('¡Confirmamos tu lugar!'),
+      block.heading(p.pagoUrl ? 'Reservá tu lugar, inscribiéndote' : '¡Confirmamos tu lugar!'),
       block.paragraph(
         p.pagoUrl
           ? `¡Hola, ${p.nombre}! Nos alegra muchísimo que quieras participar de ${p.evento}. Para completar tu inscripción, entrá al link de acá abajo: vas a poder terminar de cargar tus datos y abonar la inscripción.`
