@@ -384,6 +384,31 @@ export default function SettingsPage() {
         return
       }
 
+      // Cargar cecistas activos para el selector de acompañante (paginado: son
+      // ~2000 y Supabase corta la respuesta por defecto en 1000 filas).
+      // Arranca ya, en paralelo con el perfil.
+      const cargarCecistas = async () => {
+        const cecistas: PersonaOpcion[] = []
+        const pageSize = 1000
+        let from = 0
+        while (true) {
+          const { data: page } = await supabase
+            .from('personas')
+            .select('id, nombre, apellido, apodo')
+            .is('fecha_baja', null)
+            .eq('estado', 'activo')
+            .eq('tipo_persona', 'cecista')
+            .order('apellido')
+            .range(from, from + pageSize - 1)
+          if (!page || page.length === 0) break
+          cecistas.push(...page)
+          if (page.length < pageSize) break
+          from += pageSize
+        }
+        return cecistas
+      }
+      const cecistasPromise = cargarCecistas()
+
       const { data } = await supabase
         .from('personas')
         .select('id, nombre, apellido, apodo, email, email_ccd, telefono, fecha_nacimiento, tipo_documento, documento, pais_documento, direccion, direccion_nro, codigo_postal, localidad, provincia, pais, nacionalidad, diocesis, estado_eclesial, estado_eclesial_rango, institucion_religiosa, parroquia, estado_vida, nivel_estudios, titulo_estudios, ocupacion, anio_ingreso, anio_ultimo_cambio_modo, codigo_interno, notas, tipo_persona, foto_url, casa_comunitaria_id, estado, nombre_usuario, socio_asociacion, modo_participacion_ingreso')
@@ -432,12 +457,76 @@ export default function SettingsPage() {
           .then(json => setCanEditSocioActivo(!!json.canEdit))
           .catch(() => setCanEditSocioActivo(false))
 
-        const { data: acompData } = await supabase
-          .from('persona_acompanamiento')
-          .select('id, acompanante_id, acompanante_libre')
-          .eq('persona_id', data.id)
-          .is('fecha_fin', null)
-          .maybeSingle()
+        // Son independientes entre sí: en paralelo tardan lo que la más lenta.
+        const [
+          { data: acompData },
+          { data: acompanadosData },
+          { data: modos },
+          { data: orgs },
+          { data: casasData },
+          { data: dedData },
+          { data: votosData },
+          { data: tiposData },
+          { data: realizadosData },
+          { data: areasData },
+          { data: misAreasData },
+        ] = await Promise.all([
+          supabase
+            .from('persona_acompanamiento')
+            .select('id, acompanante_id, acompanante_libre')
+            .eq('persona_id', data.id)
+            .is('fecha_fin', null)
+            .maybeSingle(),
+          supabase
+            .from('persona_acompanamiento')
+            .select('id, persona:personas!persona_id(nombre, apellido, apodo)')
+            .eq('acompanante_id', data.id)
+            .is('fecha_fin', null),
+          supabase
+            .from('persona_modos')
+            .select('modo')
+            .eq('persona_id', data.id)
+            .is('fecha_fin', null),
+          supabase
+            .from('persona_organizacion')
+            .select('tipo_relacion, organizacion:organizaciones!organizacion_id(nombre)')
+            .eq('persona_id', data.id)
+            .is('fecha_fin', null),
+          supabase
+            .from('casas_comunitarias')
+            .select('id, nombre, codigo, tipo')
+            .eq('estado', 'activa')
+            .is('fecha_baja', null)
+            .order('nombre'),
+          supabase
+            .from('persona_dedicaciones')
+            .select('tipo, anio_inicio, votos_como_si')
+            .eq('persona_id', data.id),
+          supabase
+            .from('persona_votos')
+            .select('tipo_voto, anio, perpetuo, temporal_cant_anios')
+            .eq('persona_id', data.id),
+          supabase
+            .from('tipos_eventos')
+            .select('id, nombre')
+            .in('categoria', EVENTOS_REALIZADOS_CATEGORIAS)
+            .eq('activo', true)
+            .order('nombre'),
+          supabase
+            .from('persona_eventos_realizados')
+            .select('tipo_evento_id, anio')
+            .eq('persona_id', data.id),
+          supabase
+            .from('areas_servicio')
+            .select('id, nombre')
+            .eq('activo', true)
+            .order('nombre'),
+          supabase
+            .from('persona_areas_servicio')
+            .select('area_servicio_id, comentario')
+            .eq('persona_id', data.id),
+        ])
+
         setCurrentAcomp(acompData ?? null)
         setAcompananteId(acompData?.acompanante_id ?? '')
         setAcompananteLibre(acompData?.acompanante_libre ?? '')
@@ -445,28 +534,12 @@ export default function SettingsPage() {
 
         // "Acompaño a": se completa solo con quienes me eligieron como su
         // acompañante (misma tabla, mirada del otro lado — no es editable).
-        const { data: acompanadosData } = await supabase
-          .from('persona_acompanamiento')
-          .select('id, persona:personas!persona_id(nombre, apellido, apodo)')
-          .eq('acompanante_id', data.id)
-          .is('fecha_fin', null)
         setAcompanados((acompanadosData as unknown as AcompanadoRow[]) ?? [])
-
-        const { data: modos } = await supabase
-          .from('persona_modos')
-          .select('modo')
-          .eq('persona_id', data.id)
-          .is('fecha_fin', null)
 
         setModosActuales(ordenarModos((modos ?? []).map((row: { modo: string }) => row.modo)))
 
         // Confraternidad / Fraternidad vigentes (persona_organizacion activa).
         // Solo lectura — se importan/gestionan desde la Administración de CcD.
-        const { data: orgs } = await supabase
-          .from('persona_organizacion')
-          .select('tipo_relacion, organizacion:organizaciones!organizacion_id(nombre)')
-          .eq('persona_id', data.id)
-          .is('fecha_fin', null)
         const confra = (orgs as any[])?.find(o => o.tipo_relacion === 'confraternidad')?.organizacion
         const frat = (orgs as any[])?.find(o => o.tipo_relacion === 'fraternidad')?.organizacion
         setConfraternidadNombre(confra?.nombre ?? null)
@@ -475,18 +548,8 @@ export default function SettingsPage() {
         // Secciones cecista: casas disponibles, dedicaciones y votos
         setCasaId(data.casa_comunitaria_id ?? '')
 
-        const { data: casasData } = await supabase
-          .from('casas_comunitarias')
-          .select('id, nombre, codigo, tipo')
-          .eq('estado', 'activa')
-          .is('fecha_baja', null)
-          .order('nombre')
         setCasas(casasData ?? [])
 
-        const { data: dedData } = await supabase
-          .from('persona_dedicaciones')
-          .select('tipo, anio_inicio, votos_como_si')
-          .eq('persona_id', data.id)
         const dedMap: Record<string, DedicacionState> = {}
         for (const t of DEDICACION_TIPOS) dedMap[t.value] = { checked: false, anio: '', votos: [] }
         for (const d of dedData ?? []) {
@@ -498,10 +561,6 @@ export default function SettingsPage() {
         }
         setDedicaciones(dedMap)
 
-        const { data: votosData } = await supabase
-          .from('persona_votos')
-          .select('tipo_voto, anio, perpetuo, temporal_cant_anios')
-          .eq('persona_id', data.id)
         const votoMap: Record<string, VotoState> = {}
         for (const t of VOTO_TIPOS) votoMap[t.value] = { anio: '', perpetuo: false, temporal: '' }
         for (const v of votosData ?? []) {
@@ -513,19 +572,9 @@ export default function SettingsPage() {
         }
         setVotos(votoMap)
 
-        const { data: tiposData } = await supabase
-          .from('tipos_eventos')
-          .select('id, nombre')
-          .in('categoria', EVENTOS_REALIZADOS_CATEGORIAS)
-          .eq('activo', true)
-          .order('nombre')
         const tiposOrdenados = ordenarTiposEventos(tiposData ?? [])
         setTiposEventos(tiposOrdenados)
 
-        const { data: realizadosData } = await supabase
-          .from('persona_eventos_realizados')
-          .select('tipo_evento_id, anio')
-          .eq('persona_id', data.id)
         const realizadosMap: Record<string, EventoRealizadoState> = {}
         for (const t of tiposOrdenados) realizadosMap[t.id] = { checked: false, anio: '' }
         for (const r of realizadosData ?? []) {
@@ -534,42 +583,14 @@ export default function SettingsPage() {
         setEventosRealizados(realizadosMap)
 
         // Ministerios que ejerce (áreas de servicio autodeclaradas)
-        const { data: areasData } = await supabase
-          .from('areas_servicio')
-          .select('id, nombre')
-          .eq('activo', true)
-          .order('nombre')
         setAreasServicio(areasData ?? [])
 
-        const { data: misAreasData } = await supabase
-          .from('persona_areas_servicio')
-          .select('area_servicio_id, comentario')
-          .eq('persona_id', data.id)
         setMisAreasServicio((misAreasData ?? []).map((r: { area_servicio_id: string }) => r.area_servicio_id))
         const otrosId = (areasData ?? []).find((a: AreaServicio) => a.nombre === 'Otros')?.id
         setOtrosComentario((misAreasData ?? []).find((r: { area_servicio_id: string; comentario: string | null }) => r.area_servicio_id === otrosId)?.comentario ?? '')
       }
 
-      // Cargar cecistas activos para el selector de acompañante (paginado: son
-      // ~2000 y Supabase corta la respuesta por defecto en 1000 filas).
-      const cecistas: PersonaOpcion[] = []
-      const pageSize = 1000
-      let from = 0
-      while (true) {
-        const { data: page } = await supabase
-          .from('personas')
-          .select('id, nombre, apellido, apodo')
-          .is('fecha_baja', null)
-          .eq('estado', 'activo')
-          .eq('tipo_persona', 'cecista')
-          .order('apellido')
-          .range(from, from + pageSize - 1)
-        if (!page || page.length === 0) break
-        cecistas.push(...page)
-        if (page.length < pageSize) break
-        from += pageSize
-      }
-      setTodasPersonas(cecistas)
+      setTodasPersonas(await cecistasPromise)
       setLoadingPersona(false)
     }
     loadPersona()

@@ -60,14 +60,22 @@ export async function fetchUbicaciones(supabase: SupabaseServerClient): Promise<
     if (!lista.includes(valor)) lista.push(valor)
   }
 
-  for (let i = 0; i < MAX_CHUNKS; i++) {
-    const { data, error } = await supabase
+  const pedirTanda = (i: number, conTotal = false) =>
+    supabase
       .from('personas')
-      .select('pais, provincia, localidad')
+      .select('pais, provincia, localidad', conTotal ? { count: 'exact' } : undefined)
       .is('fecha_baja', null)
       .order('id')
       .range(i * CHUNK, i * CHUNK + CHUNK - 1)
 
+  // La primera tanda trae el total; las demás se piden todas juntas.
+  const primera = await pedirTanda(0, true)
+  const cantidadTandas = Math.min(MAX_CHUNKS, Math.ceil((primera.count ?? 0) / CHUNK))
+  const restantes = await Promise.all(
+    Array.from({ length: Math.max(0, cantidadTandas - 1) }, (_, i) => pedirTanda(i + 1)),
+  )
+
+  for (const { data, error } of [primera, ...restantes]) {
     if (error || !data) break
 
     for (const row of data) {
@@ -84,8 +92,6 @@ export async function fetchUbicaciones(supabase: SupabaseServerClient): Promise<
       vistos.add(key)
       ubicaciones.push({ pais: pais || null, provincia: prov, localidad: loc || null })
     }
-
-    if (data.length < CHUNK) break
   }
 
   return { ubicaciones, variantesProvincia, variantesLocalidad, variantesPais }
