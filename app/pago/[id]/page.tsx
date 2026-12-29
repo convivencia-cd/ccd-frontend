@@ -12,6 +12,7 @@ import {
 } from '@/lib/eventos/inscripcion-datos-server'
 import { nombreLegible } from '@/lib/personas/eventos-realizados'
 import { motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
+import { saldoInscripcion } from '@/lib/eventos/saldo'
 import type { DiocesisRow } from '@/components/diocesis-field'
 
 // El precio, los datos de la persona y el estado del pago cambian fuera de
@@ -92,7 +93,7 @@ export default async function PagoInscripcionPage({
   const { data: participante } = await supabase
     .from('evento_participantes')
     .select(`
-      id, estado_participacion,
+      id, estado_participacion, valor_inscripcion, beca_inscripcion,
       persona:personas!persona_id(
         id, nombre, apellido, email, telefono, tipo_documento, documento,
         fecha_nacimiento, direccion, direccion_nro, localidad, codigo_postal, provincia, pais,
@@ -101,7 +102,7 @@ export default async function PagoInscripcionPage({
         formacion_religiosa, participacion_grupos_iglesia, accion_social
       ),
       evento:eventos!evento_id(
-        id, nombre, estado, fecha_inicio, fecha_fin, precio, ciudad, provincia_evento,
+        id, nombre, estado, fecha_inicio, fecha_fin, precio, beca_inscripcion_total, ciudad, provincia_evento,
         casa_retiro:casas_retiro!casa_retiro_id(nombre)
       )
     `)
@@ -118,6 +119,7 @@ export default async function PagoInscripcionPage({
     fecha_inicio: string | null
     fecha_fin: string | null
     precio: number | null
+    beca_inscripcion_total: boolean | null
     ciudad: string | null
     provincia_evento: string | null
     casa_retiro: { nombre: string } | null
@@ -225,7 +227,8 @@ export default async function PagoInscripcionPage({
           fechaInicio: evento.fecha_inicio,
           fechaFin: evento.fecha_fin,
           lugar: lugar || null,
-          monto: evento.precio != null ? Number(evento.precio) : null,
+          // Card #118: lo que le toca pagar a esta persona; 0 = sin pago.
+          monto: saldoInscripcion(evento, participante),
         }}
         mpDisponible={mpDisponible}
         datosPago={datosPago}

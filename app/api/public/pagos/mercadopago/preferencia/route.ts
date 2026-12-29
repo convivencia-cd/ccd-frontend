@@ -4,6 +4,7 @@ import { MercadoPagoConfig, Preference } from 'mercadopago'
 import { resolverCuentaCobroCentral } from '@/lib/mercadopago/org-account'
 import { getPublicOrigin } from '@/lib/http'
 import { inicioDelRetiro, motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
+import { saldoInscripcion } from '@/lib/eventos/saldo'
 
 export async function POST(request: Request) {
   let body: { evento_participante_id?: string }
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
 
   const { data: participante } = await supabaseAdmin
     .from('evento_participantes')
-    .select('id, estado_participacion, evento:eventos!evento_id(id, nombre, precio, estado, fecha_inicio)')
+    .select('id, estado_participacion, valor_inscripcion, beca_inscripcion, evento:eventos!evento_id(id, nombre, precio, beca_inscripcion_total, estado, fecha_inicio)')
     .eq('id', eventoParticipanteId)
     .single()
 
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
     id: string
     nombre: string
     precio: number | null
+    beca_inscripcion_total: boolean | null
     estado: string | null
     fecha_inicio: string | null
   } | null
@@ -49,7 +51,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Esta inscripción fue dada de baja. Contactate con los organizadores.' }, { status: 409 })
   }
 
-  const monto = Number(evento?.precio ?? 0)
+  // Card #118: valor propio de la persona y becas (del retiro y personal).
+  const monto = evento ? saldoInscripcion(evento, participante) ?? 0 : 0
 
   if (!evento || monto <= 0) {
     return NextResponse.json({ error: 'Este retiro no requiere pago de inscripción.' }, { status: 400 })

@@ -9,6 +9,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import type { Html5Qrcode } from 'html5-qrcode'
 import { ROLES_EVENTO_LABEL } from '@/lib/eventos/equipo'
+import { PersonaCombobox, fetchPersonas, type PersonaOption } from '@/components/persona-combobox'
 
 interface Participante {
   id: string
@@ -25,10 +26,13 @@ export function AsistenciaCheckin({
   eventoId,
   estadoEvento,
   participantes: participantesIniciales,
+  sinInscripcion = false,
 }: {
   eventoId: string
   estadoEvento: string
   participantes: Participante[]
+  /** Card #118: retiro interno sin inscripción previa; se agrega a quien llega. */
+  sinInscripcion?: boolean
 }) {
   const router = useRouter()
   const [participantes, setParticipantes] = useState<Participante[]>(participantesIniciales)
@@ -37,6 +41,56 @@ export function AsistenciaCheckin({
   const [iniciando, setIniciando] = useState(false)
   const [confirmandoIniciar, setConfirmandoIniciar] = useState(false)
   const [pendingId, setPendingId] = useState<string | null>(null)
+
+  const [personas, setPersonas] = useState<PersonaOption[] | null>(null)
+  const [nuevaPersona, setNuevaPersona] = useState('')
+  const [agregando, setAgregando] = useState(false)
+
+  useEffect(() => {
+    if (!sinInscripcion) return
+    let cancelado = false
+    fetchPersonas().then((filas) => {
+      if (!cancelado) setPersonas(filas)
+    })
+    return () => {
+      cancelado = true
+    }
+  }, [sinInscripcion])
+
+  const agregarAsistente = async () => {
+    const persona = personas?.find((p) => p.id === nuevaPersona)
+    if (!persona) return
+    setAgregando(true)
+    try {
+      const res = await fetch(`/api/eventos/${eventoId}/asistencia`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ persona_id: persona.id, metodo: 'manual' }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        toast.error(data.error ?? 'No se pudo agregar')
+        return
+      }
+      const fila: Participante = {
+        id: data.participante_id,
+        rol_en_evento: 'convivente',
+        estado_participacion: 'en_curso',
+        fecha_asistencia: new Date().toISOString(),
+        asistencia_metodo: 'manual',
+        persona: { id: persona.id, nombre: persona.nombre, apellido: persona.apellido, email: persona.email },
+      }
+      setParticipantes((prev) => [...prev.filter((p) => p.id !== fila.id), fila])
+      setNuevaPersona('')
+      toast[data.already ? 'info' : 'success'](
+        data.already ? `${data.nombre} ya estaba presente` : `${data.nombre} · asistencia registrada`,
+      )
+    } catch {
+      toast.error('Error de red al agregar')
+    } finally {
+      setAgregando(false)
+    }
+  }
 
   const scannerRef = useRef<Html5Qrcode | null>(null)
   const lastScanRef = useRef<{ text: string; at: number } | null>(null)
@@ -225,12 +279,40 @@ export function AsistenciaCheckin({
         </Card>
       )}
 
+      {sinInscripcion && (
+        <Card className="border-border">
+          <CardContent className="space-y-3 p-4">
+            <div>
+              <p className="font-semibold text-foreground">Agregar asistente</p>
+              <p className="text-sm text-muted-foreground">
+                Este retiro no pide inscripción previa: buscá a quien llegó y queda presente en un paso.
+              </p>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex-1">
+                <PersonaCombobox
+                  value={nuevaPersona}
+                  personas={personas ?? []}
+                  onChange={setNuevaPersona}
+                  placeholder={personas ? 'Buscar persona...' : 'Cargando personas...'}
+                  disabled={!personas || agregando}
+                />
+              </div>
+              <Button onClick={agregarAsistente} disabled={!nuevaPersona || agregando} className="gap-2">
+                {agregando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                Marcar presente
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar inscripto por nombre o email..."
+          placeholder={sinInscripcion ? 'Buscar asistente por nombre o email...' : 'Buscar inscripto por nombre o email...'}
           className="w-full rounded-md border border-border bg-background py-2 pl-9 pr-3 text-sm text-foreground"
         />
       </div>

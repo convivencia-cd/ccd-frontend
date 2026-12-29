@@ -591,7 +591,7 @@ export default function InformeEconomicoPanel(props: Props) {
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Becas otorgadas</h4>
                 {becas.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">Sin becas. Se cargan en el panel “Becas en Pensión”.</p>
+                  <p className="text-xs text-muted-foreground">Sin becas. Las de pensión se cargan en “Becas en Pensión”; las de inscripción, en Interesados; las del retiro entero, al aprobarlo.</p>
                 ) : (
                   <div className="rounded-md border border-border text-sm">
                     {becas.map((b, i) => (

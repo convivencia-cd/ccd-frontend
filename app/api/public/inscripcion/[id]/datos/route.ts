@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
+import { saldoInscripcion, type EventoSaldo } from '@/lib/eventos/saldo'
 import {
   CAMPOS_PERSONA_INSCRIPCION,
   ESTADOS_ECLESIALES,
@@ -59,7 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   const { data: participante } = await supabaseAdmin
     .from('evento_participantes')
-    .select('id, estado_participacion, persona_id, evento:eventos!evento_id(estado, fecha_inicio)')
+    .select('id, estado_participacion, persona_id, valor_inscripcion, beca_inscripcion, evento:eventos!evento_id(estado, fecha_inicio, precio, beca_inscripcion_total)')
     .eq('id', id)
     .maybeSingle()
 
@@ -180,5 +181,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'No se pudieron guardar tus datos. Intentá de nuevo.' }, { status: 400 })
   }
 
-  return NextResponse.json({ ok: true, actualizados: Object.keys(updates).length })
+  // Card #118: si no tiene nada que pagar (retiro gratuito o becado), completar
+  // los datos ya lo inscribe. Con saldo sin definir (valor vacío) no.
+  const evento = participante.evento as unknown as EventoSaldo | null
+  let inscripto = false
+  if (evento && saldoInscripcion(evento, participante) === 0) {
+    const { error: inscripcionError } = await supabaseAdmin
+      .from('evento_participantes')
+      .update({ estado_participacion: 'inscripto' })
+      .eq('id', id)
+      .eq('estado_participacion', 'interesado')
+    if (inscripcionError) {
+      console.error('[inscripcion/datos] datos guardados pero no se pudo inscribir:', inscripcionError)
+      return NextResponse.json({ error: 'Guardamos tus datos, pero no pudimos confirmar la inscripción. Contactate con los organizadores.' }, { status: 500 })
+    }
+    inscripto = true
+  }
+
+  return NextResponse.json({ ok: true, actualizados: Object.keys(updates).length, inscripto })
 }

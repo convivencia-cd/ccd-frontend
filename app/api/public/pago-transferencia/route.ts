@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { motivoInscripcionCerrada } from '@/lib/eventos/vigencia-inscripcion'
+import { saldoInscripcion, type EventoSaldo } from '@/lib/eventos/saldo'
 
 const MAX_SIZE_BYTES = 10 * 1024 * 1024 // 10 MB
 const ALLOWED_MIME = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
   // Verificar que el participante existe y traer el precio del evento
   const { data: participante } = await supabaseAdmin
     .from('evento_participantes')
-    .select('id, estado_participacion, evento:eventos!evento_id(precio, estado, fecha_inicio)')
+    .select('id, estado_participacion, valor_inscripcion, beca_inscripcion, evento:eventos!evento_id(precio, beca_inscripcion_total, estado, fecha_inicio)')
     .eq('id', eventoParticipanteId)
     .single()
 
@@ -78,8 +79,12 @@ export async function POST(request: Request) {
     )
   }
 
-  const evento = participante.evento as unknown as { precio: number | null } | null
-  const monto = Number(evento?.precio ?? 0)
+  // Card #118: valor propio de la persona y becas (del retiro y personal).
+  const evento = participante.evento as unknown as EventoSaldo | null
+  const monto = evento ? saldoInscripcion(evento, participante) ?? 0 : 0
+  if (monto <= 0) {
+    return NextResponse.json({ error: 'Esta inscripción no requiere pago.' }, { status: 400 })
+  }
 
   const ext = EXT_BY_MIME[file.type] ?? 'bin'
   const path = `${eventoParticipanteId}/${Date.now()}.${ext}`

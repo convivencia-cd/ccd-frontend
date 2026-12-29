@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { getUserContext } from '@/lib/auth/context'
-import { canGestionarPension, valorPensionEfectivo, calcularSaldoPension } from '@/lib/eventos/pension'
+import { canGestionarPension, valorPensionEfectivo } from '@/lib/eventos/pension'
+import { saldoPension, textoBecadoPor } from '@/lib/eventos/saldo'
 
 async function loadEvento(id: string) {
   const supabase = await createClient()
   const { data } = await supabase
     .from('eventos')
-    .select('id, estado, organizacion_id, fraternidad_id, precio, pension, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id')
+    .select('id, estado, organizacion_id, fraternidad_id, precio, pension, beca_inscripcion_total, beca_pension_total, becado_por, centralizador_1_persona_id, centralizador_2_persona_id, centralizador_3_persona_id')
     .eq('id', id)
     .single()
   return { supabase, evento: data }
@@ -28,7 +29,7 @@ export async function GET(
 
   const { data, error } = await supabase
     .from('evento_participantes')
-    .select('id, valor_inscripcion, valor_pension, beca_pension, notas_beca, persona:personas!persona_id(id, nombre, apellido)')
+    .select('id, valor_inscripcion, valor_pension, beca_pension, beca_inscripcion, becado_por, notas_beca, persona:personas!persona_id(id, nombre, apellido)')
     .eq('evento_id', id)
     .eq('rol_en_evento', 'convivente')
     // Becas en Pensión: solo quienes ya pagaron la inscripción (card #71).
@@ -37,15 +38,16 @@ export async function GET(
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
 
   const participantes = (data ?? []).map((p) => {
-    const saldo = calcularSaldoPension(
-      valorPensionEfectivo(p.valor_pension, evento.pension),
-      Number(p.beca_pension || 0)
-    )
+    const saldo = saldoPension(evento, p)
     return { ...p, saldo_pension: saldo }
   })
 
   return NextResponse.json({
-    evento: { cuota_inscripcion: evento.precio, pension: evento.pension },
+    evento: {
+      cuota_inscripcion: evento.precio, pension: evento.pension,
+      beca_inscripcion_total: evento.beca_inscripcion_total, beca_pension_total: evento.beca_pension_total,
+      becado_por: evento.becado_por,
+    },
     participantes,
   })
 }
@@ -96,6 +98,10 @@ export async function PATCH(
     update.notas_beca = body.notas_beca || null
   }
 
+  if ('becado_por' in body) {
+    update.becado_por = textoBecadoPor(body.becado_por)
+  }
+
   if (Object.keys(update).length === 0) {
     return NextResponse.json({ error: 'Nada para actualizar' }, { status: 400 })
   }
@@ -105,14 +111,14 @@ export async function PATCH(
     .update(update)
     .eq('id', participanteId)
     .eq('evento_id', id)
-    .select('id, valor_inscripcion, valor_pension, beca_pension, notas_beca')
+    .select('id, valor_inscripcion, valor_pension, beca_pension, beca_inscripcion, becado_por, notas_beca')
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   if (!data) return NextResponse.json({ error: 'Participante no encontrado en este retiro' }, { status: 404 })
 
   const valorPensionVal = valorPensionEfectivo(data.valor_pension, evento.pension)
-  const saldo = calcularSaldoPension(valorPensionVal, Number(data.beca_pension || 0))
+  const saldo = saldoPension(evento, data)
   const warning = Number(data.beca_pension || 0) > valorPensionVal
     ? 'La beca supera el valor de pensión'
     : undefined

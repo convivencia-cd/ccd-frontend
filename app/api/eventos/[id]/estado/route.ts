@@ -11,10 +11,11 @@ const ESTADOS = new Set([
 
 // Datos que el formulario guarda junto al cambio manual de estado.
 const CAMPOS_EDITABLES = [
-  'nombre', 'tipo', 'fecha_inicio', 'fecha_fin', 'audiencia', 'modalidad',
+  'nombre', 'tipo', 'fecha_inicio', 'fecha_fin', 'audiencia', 'requiere_inscripcion', 'modalidad',
   'organizacion_id', 'casa_retiro_id', 'cupo_maximo', 'precio', 'pension',
   'descripcion', 'link_pago_mercadopago', 'ciudad', 'codigo_postal', 'diocesis',
   'provincia_evento', 'pais_evento',
+  'beca_inscripcion_total', 'beca_pension_total', 'becado_por',
 ] as const
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {

@@ -11,6 +11,7 @@ import {
   COLUMNAS_COORDINADOR_ASESOR_AVISO,
 } from '@/lib/eventos/avisos-equipo'
 import { getPublicOrigin } from '@/lib/http'
+import { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } from '@/lib/eventos/retiro-corto'
 
 type AprobacionFinalBody = {
   accion: 'publicar' | 'suspender' | 'devolver'
@@ -56,7 +57,7 @@ export async function POST(
 
   const { data: evento, error: fetchError } = await supabase
     .from('eventos')
-    .select(`id, estado, tipo_evento_id, ${COLUMNAS_CENTRALIZADORES_AVISO}, ${COLUMNAS_COORDINADOR_ASESOR_AVISO}`)
+    .select(`id, estado, tipo, tipo_evento_id, ${COLUMNAS_CENTRALIZADORES_AVISO}, ${COLUMNAS_COORDINADOR_ASESOR_AVISO}`)
     .eq('id', id)
     .single()
 
@@ -129,6 +130,15 @@ export async function POST(
     supabase, evento.tipo_evento_id, updates.coordinador_asignado_id, evento.coordinador_asignado_id,
   )
   if (errorCoordinador) return NextResponse.json({ error: errorCoordinador }, { status: 422 })
+
+  // Card #132: un retiro corto no se publica sin coordinador y asesor
+  // (cuentan los que el EqT asigne en esta misma aprobación).
+  if (body.accion === 'publicar') {
+    const faltan = faltantesAprobacionEqt({ ...evento, ...updates } as Parameters<typeof faltantesAprobacionEqt>[0])
+    if (faltan.length > 0) {
+      return NextResponse.json({ error: mensajeFaltantesAprobacionEqt(faltan, 'publicar') }, { status: 422 })
+    }
+  }
 
   const { error: updateError } = await actualizarEstadoEvento(
     supabase, request, id, evento.estado, updates,

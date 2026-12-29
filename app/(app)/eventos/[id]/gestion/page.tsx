@@ -56,6 +56,8 @@ type ParticipanteRow = {
   valor_inscripcion: number | null
   valor_pension: number | null
   beca_pension: number
+  beca_inscripcion: number
+  becado_por: string | null
   grupo_id: string | null
   notas: string | null
   notas_beca: string | null
@@ -77,7 +79,7 @@ export default async function EventoGestionPage({
     .from('eventos')
     .select(`
       id, nombre, tipo, estado, fecha_inicio, fecha_fin, ciudad, provincia_evento,
-      precio, pension, cupo_maximo,
+      precio, pension, beca_inscripcion_total, beca_pension_total, becado_por, cupo_maximo,
       organizacion_id, fraternidad_id, tipo_evento_id,
       coordinador_asignado_id, asesor_asignado_id,
       centralizador_1_persona_id, centralizador_1_nombre, centralizador_1_email, centralizador_1_telefono,
@@ -127,7 +129,7 @@ export default async function EventoGestionPage({
   const { data: participantesRaw } = await supabase
     .from('evento_participantes')
     .select(
-      'id, persona_id, rol_en_evento, estado_participacion, fecha_inscripcion, valor_inscripcion, valor_pension, beca_pension, grupo_id, notas, notas_beca, persona:personas!persona_id(id, nombre, apellido, email, telefono)'
+      'id, persona_id, rol_en_evento, estado_participacion, fecha_inscripcion, valor_inscripcion, valor_pension, beca_pension, beca_inscripcion, becado_por, grupo_id, notas, notas_beca, persona:personas!persona_id(id, nombre, apellido, email, telefono)'
     )
     .eq('evento_id', id)
     .order('fecha_inscripcion', { ascending: false })
@@ -225,6 +227,8 @@ export default async function EventoGestionPage({
         valor_inscripcion: p.valor_inscripcion,
         valor_pension: p.valor_pension,
         beca_pension: p.beca_pension,
+        beca_inscripcion: Number(p.beca_inscripcion ?? 0),
+        becado_por: p.becado_por,
         notas_beca: p.notas_beca,
         pagado_pension: pensionPagada.get(p.id) ?? 0,
       }))
@@ -288,10 +292,16 @@ export default async function EventoGestionPage({
             <div className="rounded-lg border border-border p-4">
               <p className="text-xs text-muted-foreground">Valor de Inscripción</p>
               <p className="text-lg font-semibold text-foreground">${formatMonto(Number(evento.precio ?? 0))}</p>
+              {evento.beca_inscripcion_total && (
+                <p className="text-xs text-green-700 dark:text-green-400">Becada{evento.becado_por ? ` por ${evento.becado_por}` : ''}: nadie la paga</p>
+              )}
             </div>
             <div className="rounded-lg border border-border p-4">
               <p className="text-xs text-muted-foreground">Monto de Pensión</p>
               <p className="text-lg font-semibold text-foreground">${formatMonto(Number(evento.pension ?? 0))}</p>
+              {evento.beca_pension_total && (
+                <p className="text-xs text-green-700 dark:text-green-400">Becada{evento.becado_por ? ` por ${evento.becado_por}` : ''}: nadie la paga</p>
+              )}
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 border-t border-border pt-4">
@@ -439,9 +449,12 @@ export default async function EventoGestionPage({
       {canPension && (
         <PensionBecasPanel
           eventoId={id}
-          precioEvento={{
-            cuota_inscripcion: Number(evento.precio ?? 0),
-            pension: Number(evento.pension ?? 0),
+          evento={{
+            precio: evento.precio,
+            pension: evento.pension,
+            beca_inscripcion_total: evento.beca_inscripcion_total,
+            beca_pension_total: evento.beca_pension_total,
+            becado_por: evento.becado_por,
           }}
           participantes={participantesPension}
         />

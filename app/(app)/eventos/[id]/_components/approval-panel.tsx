@@ -1,5 +1,6 @@
 'use client'
 
+import { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } from '@/lib/eventos/retiro-corto'
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -33,7 +34,13 @@ type EventoCamposEditables = {
   casa_retiro_id: string | null
   coordinador_asignado_id: string | null
   asesor_asignado_id: string | null
+  beca_inscripcion_total: boolean | null
+  beca_pension_total: boolean | null
+  becado_por: string | null
 }
+
+// Campos sí/no: viajan como booleano, no como texto.
+const CAMPOS_BOOLEANOS = ['asesor_voluntario', 'beca_inscripcion_total', 'beca_pension_total']
 
 type FechaEjecucion = { id?: string | null; fecha_inicio: string; fecha_fin: string }
 type CasaRetiro = { id: string; nombre: string; ciudad?: string | null; provincia?: string | null }
@@ -59,6 +66,8 @@ type Props = {
   coordinadoresRol: Persona[]
   asesoresRol: Persona[]
   serviciosBusqueda: Persona[]
+  /** Categoría del evento: los retiros cortos exigen asignados para aprobar. */
+  tipo?: string | null
 }
 
 const estadoDiscLabel: Record<string, string> = {
@@ -85,7 +94,9 @@ function NivelDiscernimiento({
   coordinadoresRol,
   asesoresRol,
   serviciosBusqueda,
+  tipo,
 }: DiscernimientoNivel & {
+  tipo?: string | null
   eventoId: string
   evento: EventoCamposEditables
   fechasEjecucion: FechaEjecucion[]
@@ -167,9 +178,23 @@ function NivelDiscernimiento({
     [casasRetiro]
   )
 
+  // Card #118: el EqT no aprueba un retiro corto sin coordinador y asesor.
+  const faltanAsignados = nivel === 'eqt'
+    ? faltantesAprobacionEqt({
+        tipo,
+        coordinador_asignado_id: currentVal('coordinador_asignado_id'),
+        asesor_asignado_id: currentVal('asesor_asignado_id'),
+      })
+    : []
+  const bloqueaAprobar = faltanAsignados.length > 0 && resultado !== '' && resultado !== 'rechazado'
+
   const pedirComunicar = () => {
     if (!resultado) {
       setError('Seleccioná un estado de discernimiento')
+      return
+    }
+    if (bloqueaAprobar) {
+      setError(mensajeFaltantesAprobacionEqt(faltanAsignados))
       return
     }
     if (resultado === 'rechazado' && !notas.trim()) {
@@ -190,7 +215,7 @@ function NivelDiscernimiento({
       for (const [campo, nuevoStr] of Object.entries(cambios)) {
         const originalStr = String(evento[campo as keyof EventoCamposEditables] ?? '')
         if (nuevoStr === originalStr) continue
-        if (campo === 'asesor_voluntario') {
+        if (CAMPOS_BOOLEANOS.includes(campo)) {
           camposConCambio[campo] = nuevoStr === 'true'
         } else {
           camposConCambio[campo] = nuevoStr === '' ? null : nuevoStr
@@ -476,6 +501,40 @@ function NivelDiscernimiento({
               </div>
             </div>
 
+            {/* EqT-only (card #118): eximir del pago al retiro entero */}
+            {nivel === 'eqt' && (
+              <div className="space-y-2 rounded-md border border-border p-3">
+                <p className="text-xs text-muted-foreground uppercase tracking-wide">Becas del retiro</p>
+                <p className="text-xs text-muted-foreground">Nadie paga el concepto becado. Las becas de una sola persona se cargan después, en Interesados y en Gestión.</p>
+                {([
+                  ['beca_inscripcion_total', 'Eximir del pago de la inscripción'],
+                  ['beca_pension_total', 'Eximir del pago de la pensión'],
+                ] as const).map(([campo, label]) => (
+                  <div key={campo} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id={`${campo}_${nivel}`}
+                      checked={currentVal(campo) === 'true'}
+                      onChange={e => setCampo(campo, String(e.target.checked))}
+                      className="h-4 w-4 rounded border-border"
+                    />
+                    <label htmlFor={`${campo}_${nivel}`} className="text-sm text-foreground cursor-pointer">{label}</label>
+                  </div>
+                ))}
+                {(currentVal('beca_inscripcion_total') === 'true' || currentVal('beca_pension_total') === 'true') && (
+                  <input
+                    type="text"
+                    maxLength={200}
+                    value={currentVal('becado_por')}
+                    onChange={e => setCampo('becado_por', e.target.value)}
+                    placeholder="Becado por (quién paga)"
+                    aria-label="Becado por"
+                    className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+                  />
+                )}
+              </div>
+            )}
+
             {/* EqT-only: Coordinador y asesor ASIGNADOS */}
             {nivel === 'eqt' && (
               <>
@@ -584,6 +643,11 @@ function NivelDiscernimiento({
               <option value="aprobado_con_modificaciones">Aprobado con modificaciones</option>
               <option value="rechazado">Rechazado</option>
             </select>
+            {faltanAsignados.length > 0 && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                {mensajeFaltantesAprobacionEqt(faltanAsignados)} Sin eso solo se puede rechazar.
+              </p>
+            )}
           </div>
 
           {/* Notas aclaratorias */}
@@ -601,7 +665,7 @@ function NivelDiscernimiento({
 
           <Button
             size="sm"
-            disabled={loading || !resultado}
+            disabled={loading || !resultado || bloqueaAprobar}
             onClick={pedirComunicar}
             className="w-full"
           >
@@ -631,7 +695,7 @@ function NivelDiscernimiento({
   )
 }
 
-export default function DiscernimientoPanel({ eventoId, niveles, evento, fechasEjecucion, casasRetiro, personas, coordinadoresRol, asesoresRol, serviciosBusqueda }: Props) {
+export default function DiscernimientoPanel({ eventoId, niveles, evento, fechasEjecucion, casasRetiro, personas, coordinadoresRol, asesoresRol, serviciosBusqueda, tipo }: Props) {
   return (
     <div className="rounded-lg border border-border bg-card p-6 space-y-6">
       <h3 className="text-sm font-bold uppercase tracking-widest text-foreground border-b border-border pb-3">
@@ -649,6 +713,7 @@ export default function DiscernimientoPanel({ eventoId, niveles, evento, fechasE
             coordinadoresRol={coordinadoresRol}
             asesoresRol={asesoresRol}
             serviciosBusqueda={serviciosBusqueda}
+            tipo={tipo}
             {...n}
           />
           {i < niveles.length - 1 && <div className="border-t border-border mt-6" />}

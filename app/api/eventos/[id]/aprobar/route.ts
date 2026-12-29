@@ -6,6 +6,8 @@ import { getUserContext, canPerform } from '@/lib/auth/context'
 import { camposFaltantesSolicitud, mensajeFaltantesSolicitud } from '@/lib/eventos/solicitud-requeridos'
 import { avisarEquipo, coordinadorYAsesorDe } from '@/lib/eventos/avisos-equipo'
 import { getPublicOrigin } from '@/lib/http'
+import { textoBecadoPor } from '@/lib/eventos/saldo'
+import { faltantesAprobacionEqt, mensajeFaltantesAprobacionEqt } from '@/lib/eventos/retiro-corto'
 
 type ResultadoDiscernimiento =
   | 'aprobado_sin_modificaciones'
@@ -29,6 +31,12 @@ type CampoEvento =
   | 'casa_retiro_id'
   | 'coordinador_asignado_id'
   | 'asesor_asignado_id'
+  | 'beca_inscripcion_total'
+  | 'beca_pension_total'
+  | 'becado_por'
+
+// Card #118: eximir del pago al retiro entero lo decide solo el Equipo Timón.
+const CAMPOS_SOLO_EQT: CampoEvento[] = ['beca_inscripcion_total', 'beca_pension_total', 'becado_por']
 
 const CAMPOS_EDITABLES: CampoEvento[] = [
   'nombre', 'fecha_inicio', 'fecha_fin',
@@ -36,6 +44,7 @@ const CAMPOS_EDITABLES: CampoEvento[] = [
   'coordinadores_propuestos', 'asesor_propuesto', 'asesor_voluntario',
   'modalidad', 'notas', 'casa_retiro_id',
   'coordinador_asignado_id', 'asesor_asignado_id',
+  ...CAMPOS_SOLO_EQT,
 ]
 
 type FechaEjecucion = {
@@ -97,7 +106,8 @@ export async function POST(
       ciudad, provincia_evento, pais_evento, codigo_postal, diocesis,
       coordinadores_propuestos, asesor_propuesto, asesor_voluntario,
       modalidad, notas, casa_retiro_id,
-      coordinador_asignado_id, asesor_asignado_id
+      coordinador_asignado_id, asesor_asignado_id,
+      beca_inscripcion_total, beca_pension_total, becado_por
     `)
     .eq('id', id)
     .single()
@@ -150,6 +160,17 @@ export async function POST(
     )
   }
 
+  const becasNoEqt = Object.keys(cambios).filter(k => (CAMPOS_SOLO_EQT as string[]).includes(k))
+  if (becasNoEqt.length > 0 && nivel !== 'eqt') {
+    return NextResponse.json({ error: 'Las becas del retiro las define el Equipo Timón.' }, { status: 403 })
+  }
+  for (const campo of ['beca_inscripcion_total', 'beca_pension_total'] as const) {
+    if (campo in cambios && typeof cambios[campo] !== 'boolean') {
+      return NextResponse.json({ error: 'Valor de beca inválido.' }, { status: 400 })
+    }
+  }
+  if ('becado_por' in cambios) cambios.becado_por = textoBecadoPor(cambios.becado_por)
+
   // Build field update payload and cambios rows
   const fieldUpdates: Record<string, unknown> = {}
   const cambiosRows: Array<{
@@ -198,6 +219,14 @@ export async function POST(
     const faltantes = camposFaltantesSolicitud({ ...evento, ...fieldUpdates })
     if (faltantes.length > 0) {
       return NextResponse.json({ error: mensajeFaltantesSolicitud(faltantes) }, { status: 422 })
+    }
+    // Retiros cortos: el EqT no aprueba sin coordinador y asesor asignados
+    // (cuentan los que asigne en esta misma aprobación).
+    if (nivel === 'eqt') {
+      const faltanAsignados = faltantesAprobacionEqt({ ...evento, ...fieldUpdates })
+      if (faltanAsignados.length > 0) {
+        return NextResponse.json({ error: mensajeFaltantesAprobacionEqt(faltanAsignados) }, { status: 422 })
+      }
     }
   }
 
